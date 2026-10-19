@@ -183,11 +183,6 @@ auto TokenAnnotator::determineTokenTypes(
         ft.type = TokenType::kEndModuleKeyword;
         continue;
 
-      case TK::InterfaceKeyword:
-        ft.type = TokenType::kGeneric;
-        next_is_module_name = true;
-        continue;
-
       case TK::FunctionKeyword:
         ft.type = TokenType::kFunctionKeyword;
         continue;
@@ -219,6 +214,15 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::EndPackageKeyword:
         ft.type = TokenType::kEndPackageKeyword;
+        continue;
+
+      case TK::InterfaceKeyword:
+        ft.type = TokenType::kInterfaceKeyword;
+        next_is_module_name = true;
+        continue;
+
+      case TK::EndInterfaceKeyword:
+        ft.type = TokenType::kEndInterfaceKeyword;
         continue;
 
       case TK::ImportKeyword:
@@ -542,12 +546,12 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::ParameterKeyword:
       case TK::LocalParamKeyword:
       case TK::GenVarKeyword:
-      case TK::EndInterfaceKeyword:
       case TK::StaticKeyword:
       case TK::AutomaticKeyword:
       case TK::ExtendsKeyword:
       case TK::TypeKeyword:
       case TK::ReturnKeyword:
+      case TK::ImplementsKeyword:
         ft.type = TokenType::kGeneric;
         continue;
 
@@ -766,6 +770,7 @@ auto implBreakPenalty(TokenPair p) -> size_t {
     case TokenType::kEndGenerateKeyword:
     case TokenType::kEndCaseKeyword:
     case TokenType::kEndPackageKeyword:
+    case TokenType::kEndInterfaceKeyword:
       return true;
     default:
       return false;
