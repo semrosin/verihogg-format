@@ -552,6 +552,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::TypeKeyword:
       case TK::ReturnKeyword:
       case TK::ImplementsKeyword:
+      case TK::NewKeyword:
         ft.type = TokenType::kGeneric;
         continue;
 
