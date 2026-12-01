@@ -266,16 +266,15 @@ TEST_F(ListIndentationTest, NamedListsKeepIndentationAcrossDirectives) {
   EXPECT_EQ(formatText(formatted), formatted);
 }
 
-TEST_F(ListIndentationTest, EmptyListsDoNotAffectFollowingIndentation) {
-  EXPECT_EQ(formatText("module m #()(); child #() inst(); logic a; endmodule"),
-            "module m #(\n"
-            ") (\n"
-            ");\n"
-            "  child #(\n"
-            "  ) inst (\n"
-            "  );\n"
+TEST_F(ListIndentationTest, EmptyListsStayInlineAndKeepFollowingIndentation) {
+  const auto formatted =
+      formatText("module m #()(); child #() inst(); logic a; endmodule");
+  EXPECT_EQ(formatted,
+            "module m #() ();\n"
+            "  child #() inst ();\n"
             "  logic a;\n"
             "endmodule\n");
+  EXPECT_EQ(formatText(formatted), formatted);
 }
 
 }  // namespace
