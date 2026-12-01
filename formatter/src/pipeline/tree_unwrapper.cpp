@@ -853,7 +853,8 @@ class SVParser {
       return false;
     }
 
-    if (looksLikePropertyAssertion(2)) {
+    if (looksLikePropertyAssertion(2) ||
+        (at(TK::AssertKeyword, 2) && at(TK::OpenParenthesis, 3))) {
       return true;
     }
 
@@ -1144,7 +1145,7 @@ class SVParser {
         break;
 
       case TK::AssertKeyword:
-        if (looksLikePropertyAssertion()) {
+        if (looksLikePropertyAssertion() || at(TK::OpenParenthesis, 1)) {
           parseAssertionStatement();
         } else {
           parseUnsupportedConstruct();
@@ -1224,7 +1225,9 @@ class SVParser {
 
   auto parseAssertionStatement() -> void {
     consumeInto(line_);  // assert
-    consumeInto(line_);  // property
+    if (at(TK::PropertyKeyword)) {
+      consumeInto(line_);
+    }
     consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
 
     if (at(TK::Semicolon)) {
