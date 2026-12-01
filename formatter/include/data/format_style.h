@@ -229,7 +229,7 @@ inline constexpr size_t kLineBreakPenalty = 2;
 inline constexpr size_t kOverColumnLimitPenalty = 100;
 inline constexpr AlignmentPolicy kAlignmentPolicy = AlignmentPolicy::kInfer;
 inline constexpr IndentationPolicy kIndentationPolicy =
-    IndentationPolicy::kWrap;
+    IndentationPolicy::kIndent;
 inline constexpr AlignmentGroupBoundary kAlignmentGroupBoundary =
     AlignmentGroupBoundary::kNone;
 inline constexpr bool kPortDeclarationsRightAlignPackedDimensions = false;

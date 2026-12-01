@@ -81,7 +81,7 @@ Formatting options:
       --check                          Check formatting without rewriting files
       --no-links                       Omit GitHub issue links in the summary
 
-List indentation options (indent | wrap, default: wrap):
+List indentation options (indent | wrap, default: indent):
   Adds indentation_spaces (indent) or wrap_spaces (wrap) to the block's indentation.
       --port_declarations_indentation
       --formal_parameters_indentation

@@ -238,7 +238,7 @@
         }
       ],
       "description": "Indentation of ports in a module or interface header. Adds indentation_spaces for indent or wrap_spaces for wrap to the enclosing block indentation.",
-      "default": "wrap"
+      "default": "indent"
     },
 
     "formal_parameters_indentation": {
@@ -248,7 +248,7 @@
         }
       ],
       "description": "Indentation of formal parameters in module, interface and class headers. Adds indentation_spaces for indent or wrap_spaces for wrap to the enclosing block indentation.",
-      "default": "wrap"
+      "default": "indent"
     },
 
     "named_parameter_indentation": {
@@ -258,7 +258,7 @@
         }
       ],
       "description": "Indentation of named parameters in an instantiation. Adds indentation_spaces for indent or wrap_spaces for wrap to the enclosing block indentation.",
-      "default": "wrap"
+      "default": "indent"
     },
 
     "named_port_indentation": {
@@ -268,7 +268,7 @@
         }
       ],
       "description": "Indentation of named ports in an instantiation. Adds indentation_spaces for indent or wrap_spaces for wrap to the enclosing block indentation.",
-      "default": "wrap"
+      "default": "indent"
     },
 
     "module_parameter_list_opening": {

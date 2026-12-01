@@ -357,24 +357,24 @@ TEST_F(FormatArgsTest, IndentationPolicyOptionsAreApplied) {
   auto [style, run] = buildStyle({
       "--module_body_indentation=none",
       "--port_declarations_indentation",
-      "indent",
+      "wrap",
       "--formal_parameters_indentation",
-      "indent",
+      "wrap",
       "--named_parameter_indentation",
-      "indent",
+      "wrap",
       "--named_port_indentation",
-      "indent",
+      "wrap",
   });
 
   EXPECT_EQ(style.module_body_indentation,
             format::ModuleBodyIndentation::kNone);
   EXPECT_EQ(style.port_declarations_indentation,
-            format::IndentationPolicy::kIndent);
+            format::IndentationPolicy::kWrap);
   EXPECT_EQ(style.formal_parameters_indentation,
-            format::IndentationPolicy::kIndent);
+            format::IndentationPolicy::kWrap);
   EXPECT_EQ(style.named_parameter_indentation,
-            format::IndentationPolicy::kIndent);
-  EXPECT_EQ(style.named_port_indentation, format::IndentationPolicy::kIndent);
+            format::IndentationPolicy::kWrap);
+  EXPECT_EQ(style.named_port_indentation, format::IndentationPolicy::kWrap);
 }
 
 TEST_F(FormatArgsTest, IndentationPolicyWrapIsApplied) {
@@ -463,7 +463,7 @@ TEST_F(FormatArgsTest, BooleanOptionsNegated) {
 TEST_F(FormatArgsTest, UnspecifiedOptionsKeepBaseStyle) {
   format::FormatStyle base = format::FormatStyle::defaults();
   base.named_port_alignment = format::AlignmentPolicy::kPreserve;
-  base.named_port_indentation = format::IndentationPolicy::kIndent;
+  base.named_port_indentation = format::IndentationPolicy::kWrap;
   base.module_port_list_opening = format::ListOpening::kPreserve;
   base.named_parameter_paren_padding = format::ParenPadding::kSpaced;
   base.expand_coverpoints = true;
@@ -473,7 +473,7 @@ TEST_F(FormatArgsTest, UnspecifiedOptionsKeepBaseStyle) {
       base);
 
   EXPECT_EQ(style.named_port_alignment, format::AlignmentPolicy::kPreserve);
-  EXPECT_EQ(style.named_port_indentation, format::IndentationPolicy::kIndent);
+  EXPECT_EQ(style.named_port_indentation, format::IndentationPolicy::kWrap);
   EXPECT_EQ(style.module_parameter_list_opening,
             format::ListOpening::kNextLine);
   EXPECT_EQ(style.module_port_list_opening, format::ListOpening::kPreserve);

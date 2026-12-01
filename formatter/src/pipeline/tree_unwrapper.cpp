@@ -1379,7 +1379,7 @@ class SVParser {
     }
 
     const auto& style = style_.get();
-    IndentationPolicy policy = IndentationPolicy::kWrap;
+    IndentationPolicy policy = defaults::kIndentationPolicy;
     switch (kind) {
       case ListKind::kPortDeclarations:
         policy = style.port_declarations_indentation;

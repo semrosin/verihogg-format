@@ -44,10 +44,10 @@ TEST(FormatStyleTest, DefaultsMatchSchema) {
   EXPECT_EQ(style.distribution_items_alignment, AlignmentPolicy::kInfer);
 
   EXPECT_EQ(style.module_body_indentation, ModuleBodyIndentation::kIndent);
-  EXPECT_EQ(style.port_declarations_indentation, IndentationPolicy::kWrap);
-  EXPECT_EQ(style.formal_parameters_indentation, IndentationPolicy::kWrap);
-  EXPECT_EQ(style.named_parameter_indentation, IndentationPolicy::kWrap);
-  EXPECT_EQ(style.named_port_indentation, IndentationPolicy::kWrap);
+  EXPECT_EQ(style.port_declarations_indentation, IndentationPolicy::kIndent);
+  EXPECT_EQ(style.formal_parameters_indentation, IndentationPolicy::kIndent);
+  EXPECT_EQ(style.named_parameter_indentation, IndentationPolicy::kIndent);
+  EXPECT_EQ(style.named_port_indentation, IndentationPolicy::kIndent);
 
   EXPECT_EQ(style.module_parameter_list_opening, ListOpening::kSameLine);
   EXPECT_EQ(style.module_port_list_opening, ListOpening::kSameLine);

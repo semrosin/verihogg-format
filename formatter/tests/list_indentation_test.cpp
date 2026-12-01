@@ -14,6 +14,7 @@ namespace {
 using format::FormatStyle;
 using format::IndentationPolicy;
 
+constexpr size_t kDefaultNamedItemIndent = 4;
 constexpr size_t kIndentationSpaces = 3;
 constexpr size_t kWrapSpaces = 7;
 constexpr size_t kNamedItemIndent = 6;
@@ -140,10 +141,10 @@ TEST_P(ListIndentationPolicyTest, AcceptsZeroContinuationWidth) {
   }
 }
 
-TEST_P(ListIndentationPolicyTest, DefaultsToWrap) {
+TEST_P(ListIndentationPolicyTest, DefaultsToIndent) {
   const auto& testCase = GetParam();
   const auto formatted = formatText(testCase.source);
-  expectIndentation(formatted, testCase.item, testCase.blockDepth * 2 + 4);
+  expectIndentation(formatted, testCase.item, (testCase.blockDepth + 1) * 2);
   expectIndentation(formatted, testCase.closing, testCase.blockDepth * 2);
 }
 
@@ -193,12 +194,12 @@ TEST_F(ListIndentationTest, NestedDelimitersDoNotSplitListItems) {
       "(input logic [f(1, 2)-1:0] data);"
       "child #(.A(f(1, 2)), .B('{3, 4})) inst(.data({data[1:0], data[3:2]}));"
       "endmodule");
-  expectIndentation(formatted, "parameter A", 4);
-  expectIndentation(formatted, "parameter B", 4);
-  expectIndentation(formatted, "input logic", 4);
-  expectIndentation(formatted, ".A", kNamedItemIndent);
-  expectIndentation(formatted, ".B", kNamedItemIndent);
-  expectIndentation(formatted, ".data", kNamedItemIndent);
+  expectIndentation(formatted, "parameter A", 2);
+  expectIndentation(formatted, "parameter B", 2);
+  expectIndentation(formatted, "input logic", 2);
+  expectIndentation(formatted, ".A", kDefaultNamedItemIndent);
+  expectIndentation(formatted, ".B", kDefaultNamedItemIndent);
+  expectIndentation(formatted, ".data", kDefaultNamedItemIndent);
   EXPECT_EQ(formatText(formatted), formatted);
 }
 
@@ -222,11 +223,11 @@ TEST_F(ListIndentationTest, DirectivesAndCommentsKeepListIndentation) {
   expectIndentation(formatted, "`ifdef WIDE", 0);
   expectIndentation(formatted, "`else", 0);
   expectIndentation(formatted, "`endif", 0);
-  expectIndentation(formatted, "// wide parameter", 4);
-  expectIndentation(formatted, "parameter WIDTH", 4);
-  expectIndentation(formatted, "parameter DEPTH", 4);
-  expectIndentation(formatted, "input", 4);
-  expectIndentation(formatted, "output", 4);
+  expectIndentation(formatted, "// wide parameter", 2);
+  expectIndentation(formatted, "parameter WIDTH", 2);
+  expectIndentation(formatted, "parameter DEPTH", 2);
+  expectIndentation(formatted, "input", 2);
+  expectIndentation(formatted, "output", 2);
   EXPECT_NE(formatted.find("// depth\n"), std::string::npos);
   EXPECT_EQ(formatText(formatted), formatted);
 }
@@ -258,11 +259,11 @@ TEST_F(ListIndentationTest, NamedListsKeepIndentationAcrossDirectives) {
   expectIndentation(formatted, "`ifdef WIDE", 0);
   expectIndentation(formatted, "`else", 0);
   expectIndentation(formatted, "`endif", 0);
-  expectIndentation(formatted, ".WIDTH", kNamedItemIndent);
-  expectIndentation(formatted, ".DEPTH", kNamedItemIndent);
-  expectIndentation(formatted, "// clock input", kNamedItemIndent);
-  expectIndentation(formatted, ".clk", kNamedItemIndent);
-  expectIndentation(formatted, ".out", kNamedItemIndent);
+  expectIndentation(formatted, ".WIDTH", kDefaultNamedItemIndent);
+  expectIndentation(formatted, ".DEPTH", kDefaultNamedItemIndent);
+  expectIndentation(formatted, "// clock input", kDefaultNamedItemIndent);
+  expectIndentation(formatted, ".clk", kDefaultNamedItemIndent);
+  expectIndentation(formatted, ".out", kDefaultNamedItemIndent);
   EXPECT_EQ(formatText(formatted), formatted);
 }
 

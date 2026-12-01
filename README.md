@@ -41,9 +41,9 @@ Output with the default style:
 
 ```systemverilog
 module arithmetic (
-    input   logic [31:0]        left,
-    input   logic [31:0]        right,
-    output  logic [31:0]        result
+  input   logic [31:0]        left,
+  input   logic [31:0]        right,
+  output  logic [31:0]        result
 );
   assign result = left + right;
 endmodule
@@ -66,9 +66,9 @@ Output with `--column_limit 40`:
 
 ```systemverilog
 module demo (
-    input   logic              clk,
-    input   logic [7:0]        a,
-    output  logic [7:0]        y
+  input   logic              clk,
+  input   logic [7:0]        a,
+  output  logic [7:0]        y
 );
   always_comb begin
     if (a == 8'h00) y = 8'hff;
@@ -143,7 +143,7 @@ These options work through both the CLI and the configuration file:
 | `--named_parameter_indentation MODE` | Named parameter assignments in instantiations. |
 | `--named_port_indentation MODE` | Named port connections, including `.*`, in instantiations. |
 
-`MODE` is `indent` or `wrap` (default: `wrap`). Each list item gets the enclosing
+`MODE` is `indent` or `wrap` (default `indent`). Each list item gets the enclosing
 block's indentation plus `indentation_spaces` for `indent`, or `wrap_spaces`
 for `wrap`. Closing parentheses stay at the header's indentation. Compiler
 directives inside lists stay in column zero. The named options leave positional
@@ -163,10 +163,8 @@ With these settings, module ports start two spaces from the left margin and
 formal parameters start four spaces from it. Inside a module body, named
 parameter assignments start at four spaces and named port connections at six.
 
-With the built-in widths, the default `wrap` adds four spaces to each
-supported list item. Formal parameter lists use one item per line. Set
-`port_declarations_indentation: indent` for one nesting level of indentation
-in module and interface port lists.
+With the built-in widths, `indent` adds two spaces and `wrap` adds four.
+Nonempty formal parameter lists use one item per line.
 
 ### Reserved style options
 
