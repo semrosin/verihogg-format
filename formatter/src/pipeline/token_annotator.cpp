@@ -594,6 +594,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::AutomaticKeyword:
       case TK::VirtualKeyword:
       case TK::PureKeyword:
+      case TK::ConstraintKeyword:
       case TK::ExtendsKeyword:
       case TK::ReturnKeyword:
       case TK::ImplementsKeyword:
