@@ -592,9 +592,13 @@ auto TokenAnnotator::determineTokenTypes(
         ft.type = TokenType::kIntegerBase;
         continue;
 
-      // `and`/`or`/`xor` are array reduction methods when they follow a dot
-      // (e.g. `b.and`); elsewhere they are gate primitives / event separators.
+      // `or` is also an event separator and a gate primitive keyword.
       case TK::OrKeyword:
+        ft.type = TokenType::kGeneric;
+        continue;
+
+      // `and`/`xor` are array reduction methods when they follow a dot
+      // (e.g. `b.and`); elsewhere they are gate primitives.
       case TK::AndKeyword:
       case TK::XorKeyword:
         ft.type =
