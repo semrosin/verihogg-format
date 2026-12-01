@@ -564,6 +564,7 @@ class SVParser {
       case TK::AutomaticKeyword:
       case TK::RandKeyword:
       case TK::VirtualKeyword:
+      case TK::PureKeyword:
       case TK::AlwaysKeyword:
       case TK::AlwaysCombKeyword:
       case TK::AlwaysFFKeyword:
@@ -1149,6 +1150,10 @@ class SVParser {
           consumeInto(line_);
           parseStatement();
         }
+        break;
+
+      case TK::PureKeyword:
+        consumeUntilSemi();
         break;
 
       case TK::AlwaysKeyword:
