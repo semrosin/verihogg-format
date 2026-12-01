@@ -558,6 +558,7 @@ class SVParser {
       case TK::DefParamKeyword:
       case TK::DisableKeyword:
       case TK::ForceKeyword:
+      case TK::WaitKeyword:
       case TK::AssignKeyword:
       case TK::ImportKeyword:
       case TK::ExportKeyword:
@@ -1187,6 +1188,14 @@ class SVParser {
       case TK::RepeatKeyword:
       case TK::ForeverKeyword:
         parseLoop();
+        break;
+
+      case TK::WaitKeyword:
+        if (at(TK::ForkKeyword, 1)) {
+          consumeUntilSemi();
+        } else {
+          parseLoop();
+        }
         break;
 
       // All backtick directives (`ifdef, `define, `include, ...) come through
