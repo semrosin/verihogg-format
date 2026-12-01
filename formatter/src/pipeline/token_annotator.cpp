@@ -364,6 +364,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::RealKeyword:
       case TK::ShortRealKeyword:
       case TK::RealTimeKeyword:
+      case TK::TimeKeyword:
       case TK::StringKeyword:
       case TK::VoidKeyword:
       case TK::CHandleKeyword:
