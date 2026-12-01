@@ -564,6 +564,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::LocalParamKeyword:
       case TK::GenVarKeyword:
       case TK::DefParamKeyword:
+      case TK::VarKeyword:
       case TK::ExternKeyword:
       case TK::BufKeyword:
       case TK::ForceKeyword:
