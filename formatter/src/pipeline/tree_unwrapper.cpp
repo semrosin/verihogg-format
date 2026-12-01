@@ -558,6 +558,7 @@ class SVParser {
       case TK::AssignKeyword:
       case TK::ImportKeyword:
       case TK::ExportKeyword:
+      case TK::BufKeyword:
       case TK::StaticKeyword:
       case TK::InterfaceKeyword:
       case TK::OrKeyword:
@@ -1200,6 +1201,7 @@ class SVParser {
       case TK::ImportKeyword:
       case TK::ExportKeyword:
       case TK::OrKeyword:
+      case TK::BufKeyword:
       case TK::InputKeyword:
       case TK::OutputKeyword:
       case TK::InOutKeyword:
