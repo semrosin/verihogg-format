@@ -372,6 +372,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::SignedKeyword:
       case TK::PackedKeyword:
       case TK::TypedefKeyword:
+      case TK::TypeKeyword:
       case TK::EnumKeyword:
       case TK::StructKeyword:
       case TK::UnionKeyword:
@@ -566,7 +567,6 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::StaticKeyword:
       case TK::AutomaticKeyword:
       case TK::ExtendsKeyword:
-      case TK::TypeKeyword:
       case TK::ReturnKeyword:
       case TK::ImplementsKeyword:
       case TK::NewKeyword:
