@@ -554,6 +554,7 @@ class SVParser {
       case TK::StructKeyword:
       case TK::EventKeyword:
       case TK::DefParamKeyword:
+      case TK::DisableKeyword:
       case TK::AssignKeyword:
       case TK::ImportKeyword:
       case TK::ExportKeyword:
@@ -1205,6 +1206,7 @@ class SVParser {
       case TK::ShortIntKeyword:
       case TK::EventKeyword:
       case TK::DefParamKeyword:
+      case TK::DisableKeyword:
       case TK::BreakKeyword:
       case TK::ByteKeyword:
       case TK::GenVarKeyword:
