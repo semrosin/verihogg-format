@@ -590,6 +590,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::SuperKeyword:
       case TK::BufKeyword:
       case TK::ForceKeyword:
+      case TK::ReleaseKeyword:
       case TK::StaticKeyword:
       case TK::AutomaticKeyword:
       case TK::VirtualKeyword:
