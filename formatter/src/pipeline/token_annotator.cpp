@@ -563,6 +563,10 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::ParameterKeyword:
       case TK::TimeUnitKeyword:
       case TK::SpecParamKeyword:
+      case TK::PrimitiveKeyword:
+      case TK::EndPrimitiveKeyword:
+      case TK::TableKeyword:
+      case TK::EndTableKeyword:
       case TK::SpecifyKeyword:
       case TK::EndSpecifyKeyword:
       case TK::LocalParamKeyword:
@@ -955,6 +959,14 @@ auto TokenAnnotator::annotateUnwrappedLine(
   if (line.tokens.empty()) {
     return;
   }
+  if (line.is_udp_table_row) {
+    for (auto& token : line.tokens) {
+      token.type = token.token.kind == TK::Semicolon ? TokenType::kSemicolon
+                                                     : TokenType::kGeneric;
+    }
+    implComputeInterTokenInfo(line.tokens);
+    return;
+  }
   annotateSpan(line.tokens, line.case_label_colon);
 }
 
@@ -1036,14 +1048,15 @@ struct AnnotationFailure {
       }
       continue;
     }
-    if (kind == TK::Question) {
+    if (kind == TK::Question && !line.is_udp_table_row) {
       if (isBasedLiteralQuestion(line.tokens, i)) {
         return AnnotationFailure{
             .location = token.location(),
             .reason = "based literal wildcard is not supported"};
       }
       questions.emplace_back(bracket_stack.size(), token.location());
-    } else if (kind == TK::Colon && !questions.empty() &&
+    } else if (kind == TK::Colon && !line.is_udp_table_row &&
+               !questions.empty() &&
                questions.back().first == bracket_stack.size()) {
       questions.pop_back();
     }
