@@ -571,6 +571,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::VarKeyword:
       case TK::ExternKeyword:
       case TK::WaitKeyword:
+      case TK::SuperKeyword:
       case TK::BufKeyword:
       case TK::ForceKeyword:
       case TK::StaticKeyword:
@@ -774,6 +775,7 @@ auto implSpacesRequired(TokenPair p) -> size_t {
   if (right.token.kind == TK::OpenParenthesis &&
       (left.token.kind == TK::Identifier ||
        left.token.kind == TK::SystemIdentifier ||
+       left.token.kind == TK::NewKeyword ||
        left.type == TokenType::kMacroUsage)) {
     return 0;
   }
