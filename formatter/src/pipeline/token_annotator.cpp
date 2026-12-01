@@ -589,6 +589,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::WaitKeyword:
       case TK::SuperKeyword:
       case TK::BufKeyword:
+      case TK::NotKeyword:
       case TK::ForceKeyword:
       case TK::ReleaseKeyword:
       case TK::StaticKeyword:
