@@ -610,6 +610,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::NewKeyword:
       case TK::RandKeyword:
       case TK::DistKeyword:
+      case TK::SoftKeyword:
         ft.type = TokenType::kGeneric;
         continue;
 
