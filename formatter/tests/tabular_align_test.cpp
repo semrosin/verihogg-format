@@ -329,9 +329,9 @@ TEST_F(TabularAlignerTest, WithinColumnLimitAppliesAlignment) {
       << result;
 }
 
-// Exact pre-refactor output for ports, declarations, assignments, comments,
-// directives, and case items, with and without a restrictive column limit.
-TEST_F(TabularAlignerTest, PreservesLegacyFormattingAcrossPipeline) {
+// Exact output for ports, declarations, assignments, comments, directives,
+// and case items, including wrapping under a restrictive column limit.
+TEST_F(TabularAlignerTest, PreservesFormattingAcrossPipeline) {
   constexpr std::string_view input = R"sv(module demo (
   input logic a,
   output logic [7:0] value,
@@ -354,32 +354,31 @@ end
 endmodule
 )sv";
   constexpr std::string_view expected = R"sv(module demo (
-input   logic                a,
-output  logic [7 : 0]        value,
-input   logic                clk
+  input   logic              a,
+  output  logic [7:0]        value,
+  input   logic              clk
 );
   logic    a;             // first
   logic    longer;        // second
-  assign a       = clk;
-  assign longer  = value;
+  assign a      = clk;
+  assign longer = value;
 `ifdef FOO
   logic    x;
   logic    yyyy;
 `endif
-  always_comb
-    begin
-      case (a)
-        0   : value = 1;
-        123 : value = 0;
-      endcase
-    end
+  always_comb begin
+    case (a)
+      0: value = 1;
+      123: value = 0;
+    endcase
+  end
 endmodule
 )sv";
   constexpr std::string_view expected_narrow = R"sv(module demo (
-input logic a,
-output logic [7 : 0]
-    value,
-input logic clk
+  input logic a,
+  output logic [7:0]
+      value,
+  input logic clk
 );
   logic    a;             // first
   logic    longer;        // second
@@ -390,15 +389,13 @@ input logic clk
   logic    x;
   logic    yyyy;
 `endif
-  always_comb
-    begin
-      case (a)
-        0 :
-          value = 1;
-        123 :
-          value = 0;
-      endcase
-    end
+  always_comb begin
+    case (a)
+      0: value = 1;
+      123:
+        value = 0;
+    endcase
+  end
 endmodule
 )sv";
   EXPECT_EQ(formatText(input), expected);
@@ -406,5 +403,6 @@ endmodule
   auto style = format::FormatStyle::defaults();
   constexpr size_t kNarrowColumnLimit = 20;
   style.column_limit = kNarrowColumnLimit;
+  style.try_wrap_long_lines = true;
   EXPECT_EQ(formatText(input, style), expected_narrow);
 }

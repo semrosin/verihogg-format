@@ -3,6 +3,8 @@
 #include <slang/parsing/Token.h>
 #include <slang/parsing/TokenKind.h>
 
+#include <algorithm>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -19,9 +21,17 @@ using slang::parsing::TriviaKind;
 
 struct CompletedLine {
   std::string text;
-  bool has_code = false;
+  bool accepts_trailing_comment = false;
   bool exact = false;
   bool append_terminator = true;
+  // Source offset of the first token printed on this line (opaque lines: the
+  // start of the verbatim region). Drives the diagnostic line mapping.
+  std::optional<std::size_t> source_offset = std::nullopt;
+};
+
+struct BuiltOutput {
+  std::string text;
+  std::vector<SourceOutputAnchor> anchors;
 };
 
 class PrintState {
@@ -39,27 +49,50 @@ class PrintState {
 
   auto appendRaw(std::string_view text) -> void { current_.append(text); }
 
-  auto appendToLastLine(std::string_view text) -> void {
-    if (lines_.empty()) {
-      current_.append(text);
-    } else {
-      lines_.back().text.append(text);
+  auto appendToken(std::string_view text,
+                   std::optional<std::size_t> source_offset) -> void {
+    if (!current_anchor_.has_value() && source_offset.has_value()) {
+      current_anchor_ = source_offset;
     }
-  }
-
-  auto appendToken(std::string_view text) -> void {
     current_.append(text);
     current_has_code_ = true;
   }
 
   auto appendComment(std::string_view text) -> void { current_.append(text); }
 
-  auto finishLine() -> void {
-    trimCurrentLine();
-    lines_.push_back(CompletedLine{.text = std::move(current_),
-                                   .has_code = current_has_code_});
+  auto finishLine(bool preserve_source_break = false,
+                  bool trim_trailing_spaces = true) -> void {
+    if (trim_trailing_spaces) {
+      trimCurrentLine();
+    }
+    // A layout break can precede a trailing comment on the same source line.
+    // After a preserved source break, subsequent trivia belongs to a different
+    // physical line.
+    lines_.push_back(CompletedLine{
+        .text = std::move(current_),
+        .accepts_trailing_comment = current_has_code_ && !preserve_source_break,
+        .source_offset = current_anchor_,
+    });
     current_.clear();
     current_has_code_ = false;
+    current_anchor_.reset();
+  }
+
+  auto appendPreservedText(std::string_view text) -> void {
+    while (!text.empty()) {
+      const auto end = text.find_first_of("\r\n");
+      appendToken(text.substr(0, end), std::nullopt);
+      if (end == std::string_view::npos) {
+        return;
+      }
+      const size_t newline_size = text.at(end) == '\r' &&
+                                          end + 1 < text.size() &&
+                                          text.at(end + 1) == '\n'
+                                      ? 2
+                                      : 1;
+      finishLine(true);
+      text.remove_prefix(end + newline_size);
+    }
   }
 
   auto finishLineIfNeeded() -> void {
@@ -68,19 +101,21 @@ class PrintState {
     }
   }
 
-  auto appendOpaque(std::string_view source) -> void {
+  auto appendOpaque(std::string_view source,
+                    std::optional<std::size_t> source_offset) -> void {
     finishLineIfNeeded();
     if (!lines_.empty() && !lines_.back().exact) {
       lines_.back().append_terminator = false;
     }
     lines_.push_back(CompletedLine{.text = std::string(source),
                                    .exact = true,
-                                   .append_terminator = false});
+                                   .append_terminator = false,
+                                   .source_offset = source_offset});
   }
 
   auto addBlankLine() -> void {
     finishLineIfNeeded();
-    if (!lines_.empty() && lines_.back().text.empty()) {
+    if (lines_.empty() || lines_.back().text.empty()) {
       return;
     }
     lines_.push_back(CompletedLine{});
@@ -95,7 +130,7 @@ class PrintState {
       return;
     }
 
-    if (!lines_.empty() && lines_.back().has_code) {
+    if (!lines_.empty() && lines_.back().accepts_trailing_comment) {
       appendSpacesBeforeComment(lines_.back().text, spaces_before);
       lines_.back().text.append(text);
       return;
@@ -116,6 +151,27 @@ class PrintState {
     last.append(text);
   }
 
+  // Trivia on the first token of the next partition may still belong to the
+  // preceding physical line. Preserve that attachment, including at EOF.
+  auto attachTrailingBlockComment(const Trivia& comment,
+                                  std::string_view spaces_before) -> bool {
+    if (current_.empty()) {
+      if (lines_.empty() || !lines_.back().accepts_trailing_comment) {
+        return false;
+      }
+      current_ = std::move(lines_.back().text);
+      current_has_code_ = true;
+      current_anchor_ = lines_.back().source_offset;
+      lines_.pop_back();
+    } else if (!current_has_code_) {
+      return false;
+    }
+    appendRaw(spaces_before);
+    appendPreservedText(comment.getRawText());
+    finishLineIfNeeded();
+    return true;
+  }
+
   auto emitDetachedComment(std::string_view text, size_t indent) -> void {
     finishLineIfNeeded();
     size_t start = 0;
@@ -129,7 +185,12 @@ class PrintState {
         --part_end;
       }
 
-      ensureIndent(indent);
+      // The first line gets the surrounding code's indentation. Continuation
+      // lines already belong to the comment text; adding indentation to them
+      // again on each formatting pass would make multiline comments drift.
+      if (start == 0) {
+        ensureIndent(indent);
+      }
       appendComment(text.substr(start, part_end - start));
       finishLine();
 
@@ -152,21 +213,51 @@ class PrintState {
     return last != '\n' && last != '\r';
   }
 
-  [[nodiscard]] auto build() const -> std::string {
+  [[nodiscard]] auto build() const -> BuiltOutput {
     size_t size = 0;
     for (const auto& line : lines_) {
       size +=
           line.text.size() + (line.append_terminator ? line_ending_.size() : 0);
     }
 
-    std::string output;
-    output.reserve(size);
+    BuiltOutput output;
+    output.text.reserve(size);
+    output.anchors.reserve(lines_.size());
+
+    // Physical output line the next completed line will start on.
+    size_t output_line = 1;
     for (const auto& line : lines_) {
-      output.append(line.text);
+      if (line.source_offset.has_value()) {
+        const std::size_t start = *line.source_offset;
+        output.anchors.push_back(
+            {.source_offset = start, .output_line = output_line});
+        // Verbatim regions keep the original physical line structure, so every
+        // source line inside them gets its own anchor.
+        if (line.exact) {
+          size_t sub_line = output_line;
+          size_t pos = line.text.find('\n');
+          while (pos != std::string::npos && pos + 1 < line.text.size()) {
+            ++sub_line;
+            output.anchors.push_back(
+                {.source_offset = start + pos + 1, .output_line = sub_line});
+            pos = line.text.find('\n', pos + 1);
+          }
+        }
+      }
+
+      output.text.append(line.text);
+      output_line += static_cast<size_t>(
+          std::count(line.text.begin(), line.text.end(), '\n'));
       if (line.append_terminator) {
-        output.append(line_ending_);
+        output.text.append(line_ending_);
+        ++output_line;
       }
     }
+
+    std::ranges::stable_sort(output.anchors, [](const SourceOutputAnchor& lhs,
+                                                const SourceOutputAnchor& rhs) {
+      return lhs.source_offset < rhs.source_offset;
+    });
     return output;
   }
 
@@ -191,6 +282,8 @@ class PrintState {
   std::vector<CompletedLine> lines_;
   std::string current_;
   bool current_has_code_ = false;
+  // Source offset of the first token appended to the line being built.
+  std::optional<std::size_t> current_anchor_;
 };
 
 struct TriviaEffect {
@@ -243,11 +336,17 @@ struct Indent {
 };
 
 [[nodiscard]] auto emitLeadingTrivia(const Token& token, Indent indent,
-                                     PrintState& state) -> TriviaEffect {
+                                     bool starts_line, PrintState& state)
+    -> TriviaEffect {
   TriviaEffect effect;
   bool seen_newline = false;
   size_t newline_count = 0;
   std::string pending_whitespace;
+  auto remaining_breaks =
+      std::ranges::count_if(token.trivia(), [](const auto& t) {
+        return t.kind == TriviaKind::EndOfLine ||
+               t.kind == TriviaKind::LineComment;
+      });
 
   for (const Trivia& trivia : token.trivia()) {
     switch (trivia.kind) {
@@ -258,12 +357,14 @@ struct Indent {
         continue;
 
       case TriviaKind::EndOfLine:
+        --remaining_breaks;
         seen_newline = true;
         ++newline_count;
         pending_whitespace.clear();
         continue;
 
       case TriviaKind::LineComment: {
+        --remaining_breaks;
         const std::string_view text = triviaText(trivia);
         if (text.empty()) {
           continue;
@@ -297,16 +398,23 @@ struct Indent {
       continue;
     }
 
-    if (!seen_newline) {
-      if (token.kind == slang::parsing::TokenKind::EndOfFile) {
-        state.appendToLastLine(pending_whitespace);
-        state.appendToLastLine(text);
-      } else {
-        effect.inline_comments.push_back(TriviaEffect::InlineComment{
-            .spaces_before = std::move(pending_whitespace),
-            .text = text,
-        });
-      }
+    if (trivia.kind == TriviaKind::BlockComment && !seen_newline &&
+        starts_line &&
+        state.attachTrailingBlockComment(trivia, pending_whitespace)) {
+      pending_whitespace.clear();
+      continue;
+    }
+
+    // Leading block comments and comments before a wrapped token get their
+    // own line. Trailing comments remain attached to the preceding code above.
+    // Do not defer a block comment past a following newline / line comment:
+    // those are emitted immediately, so deferral would reverse their order.
+    if (!seen_newline && remaining_breaks == 0 &&
+        !(starts_line && trivia.kind == TriviaKind::BlockComment)) {
+      effect.inline_comments.push_back(TriviaEffect::InlineComment{
+          .spaces_before = std::move(pending_whitespace),
+          .text = text,
+      });
       pending_whitespace.clear();
     } else {
       preserveBlankLines(newline_count, state);
@@ -317,6 +425,9 @@ struct Indent {
     }
   }
 
+  if (token.kind != slang::parsing::TokenKind::EndOfFile) {
+    preserveBlankLines(newline_count, state);
+  }
   effect.spaces_after_inline_comments = std::move(pending_whitespace);
   return effect;
 }
@@ -324,32 +435,6 @@ struct Indent {
 auto printLine(const UnwrappedLine<FormatToken>& line, PrintState& state,
                bool skip_first_trivia) -> void {
   if (line.tokens.empty()) {
-    return;
-  }
-
-  if (line.tokens.size() == 1 &&
-      line.tokens.front().token.kind == slang::parsing::TokenKind::EndOfFile) {
-    if (skip_first_trivia) {
-      return;
-    }
-    const Token& eof = line.tokens.front().token;
-    static_cast<void>(emitLeadingTrivia(
-        eof, Indent{.indent = 0, .trailing_comment_spaces = 0}, state));
-    state.finishLineIfNeeded();
-    bool has_comment = false;
-    std::string trailing_whitespace;
-    for (const Trivia& item : eof.trivia()) {
-      if (item.kind == TriviaKind::LineComment ||
-          item.kind == TriviaKind::BlockComment) {
-        has_comment = true;
-        trailing_whitespace.clear();
-      } else if (has_comment) {
-        trailing_whitespace.append(item.getRawText());
-      }
-    }
-    if (has_comment) {
-      state.appendOpaque(trailing_whitespace);
-    }
     return;
   }
 
@@ -362,12 +447,45 @@ auto printLine(const UnwrappedLine<FormatToken>& line, PrintState& state,
                                       .action = TokenAction::kAppend}
                  : ft.decision;
 
+    if (decision.action == TokenAction::kPreserve) {
+      for (const Trivia& trivia : ft.token.trivia()) {
+        if (trivia.kind == TriviaKind::EndOfLine) {
+          state.finishLine(true, false);
+        } else {
+          state.appendRaw(triviaText(trivia));
+        }
+      }
+      state.appendToken(ft.token.rawText(), ft.token.location().offset());
+      continue;
+    }
+
     const size_t tcs = (i == 0) ? ft.before.comment_spaces : 0;
 
     const TriviaEffect trivia =
         (i == 0 && skip_first_trivia)
             ? TriviaEffect{}
-            : emitLeadingTrivia(ft.token, Indent(indent, tcs), state);
+            : emitLeadingTrivia(ft.token, Indent(indent, tcs),
+                                i == 0 || decision.action == TokenAction::kWrap,
+                                state);
+
+    if (ft.token.kind == slang::parsing::TokenKind::EndOfFile) {
+      return;
+    }
+
+    // Keep inline comments attached to the preceding token when wrapping
+    // before the next token. Moving them to the continuation line can make
+    // them look detached on the next formatting pass.
+    if (decision.action == TokenAction::kWrap &&
+        !trivia.inline_comments.empty() && !state.currentLineEmpty()) {
+      for (const auto& comment : trivia.inline_comments) {
+        state.appendRaw(comment.spaces_before);
+        state.appendComment(comment.text);
+      }
+      state.finishLine();
+      state.ensureIndent(decision.spaces_before);
+      state.appendToken(ft.token.rawText(), ft.token.location().offset());
+      continue;
+    }
 
     if (i == 0 || state.currentLineEmpty()) {
       state.finishLineIfNeeded();
@@ -393,7 +511,7 @@ auto printLine(const UnwrappedLine<FormatToken>& line, PrintState& state,
       state.appendRaw(trivia.spaces_after_inline_comments);
     }
 
-    state.appendToken(ft.token.rawText());
+    state.appendToken(ft.token.rawText(), ft.token.location().offset());
   }
 
   state.finishLineIfNeeded();
@@ -401,17 +519,33 @@ auto printLine(const UnwrappedLine<FormatToken>& line, PrintState& state,
 
 }  // namespace
 
+auto mapToOutputLine(const std::vector<SourceOutputAnchor>& anchors,
+                     std::size_t source_offset) -> std::size_t {
+  const auto it =
+      std::partition_point(anchors.begin(), anchors.end(),
+                           [source_offset](const SourceOutputAnchor& anchor) {
+                             return anchor.source_offset < source_offset;
+                           });
+  if (it == anchors.end()) {
+    return anchors.empty() ? 0 : anchors.back().output_line;
+  }
+  if (it->source_offset == source_offset || it == anchors.begin()) {
+    return it->output_line;
+  }
+  return std::prev(it)->output_line;
+}
+
 Printer::Printer(const FormatStyle& style)
     : line_ending_(resolveLineEnding(style)) {}
 
 auto Printer::print(const std::vector<UnwrappedLine<FormatToken>>& lines,
-                    std::ostream& os) const -> void {
+                    std::ostream& os) const -> std::vector<SourceOutputAnchor> {
   PrintState state(line_ending_);
 
   bool after_opaque = false;
   for (const auto& line : lines) {
     if (line.is_opaque) {
-      state.appendOpaque(line.raw_text);
+      state.appendOpaque(line.raw_text, line.source_offset);
       after_opaque = true;
       continue;
     }
@@ -419,7 +553,9 @@ auto Printer::print(const std::vector<UnwrappedLine<FormatToken>>& lines,
     after_opaque = false;
   }
 
-  os << state.build();
+  BuiltOutput output = state.build();
+  os << output.text;
+  return output.anchors;
 }
 
 }  // namespace format

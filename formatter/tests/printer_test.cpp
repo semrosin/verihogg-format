@@ -29,8 +29,7 @@ class PrinterTest : public ::testing::Test {
 
 TEST_F(PrinterTest, PrintsFormattedCode) {
   EXPECT_EQ(formatText("module m (); logic a; endmodule"),
-            "module m (\n"
-            ");\n"
+            "module m ();\n"
             "  logic a;\n"
             "endmodule\n");
 }
@@ -47,9 +46,9 @@ TEST_F(PrinterTest, FormatsMacroInvocationAcrossSourceLines) {
   const std::string source =
       "module m(); initial $display(`__LINE__); endmodule\n";
   EXPECT_EQ(formatText(source),
-            "module m (\n"
-            ");\n"
-            "  initial $display (`__LINE__);\n"
+            "module m ();\n"
+            "  initial\n"
+            "    $display(`__LINE__);\n"
             "endmodule\n");
 }
 
@@ -61,9 +60,9 @@ TEST_F(PrinterTest, FormatsUnknownMacroCallWithoutWarning) {
   const auto result = format::format(tokens, format::FormatStyle::defaults(),
                                      ctx.source_text());
   EXPECT_EQ(result.formatted_text,
-            "module m (\n"
-            ");\n"
-            "  initial $display (`EXTERNAL (1));\n"
+            "module m ();\n"
+            "  initial\n"
+            "    $display(`EXTERNAL(1));\n"
             "endmodule\n");
   EXPECT_TRUE(result.warnings.empty());
 }
@@ -85,10 +84,9 @@ TEST_F(PrinterTest, FormatsStringifiedMacroInvocation) {
   EXPECT_EQ(result.formatted_text,
             "module m;\n"
             "`define show(expr) $display(`\"expr`\")\n"
-            "  initial\n"
-            "    begin\n"
-            "      `show ($bits (x));\n"
-            "    end\n"
+            "  initial begin\n"
+            "    `show($bits(x));\n"
+            "  end\n"
             "  logic y;\n"
             "endmodule\n");
   EXPECT_TRUE(result.warnings.empty());
@@ -111,10 +109,9 @@ TEST_F(PrinterTest, FormatsMacroFromIncludedFile) {
   EXPECT_EQ(result.formatted_text,
             "module m;\n"
             "`include \"defs.svh\"\n"
-            "  initial\n"
-            "    begin\n"
-            "      `SHOW ($bits (x));\n"
-            "    end\n"
+            "  initial begin\n"
+            "    `SHOW($bits(x));\n"
+            "  end\n"
             "  logic y;\n"
             "endmodule\n");
   EXPECT_TRUE(result.warnings.empty());
@@ -131,9 +128,9 @@ TEST_F(PrinterTest, FormatsNestedMacroCalls) {
       "  logic   y ;\n"
       "endmodule\n";
   const auto formatted = formatText(source);
-  EXPECT_NE(formatted.find("`OUTER ($bits (x), `INNER (a + b))"),
+  EXPECT_NE(formatted.find("`OUTER($bits(x), `INNER(a + b))"),
             std::string::npos);
-  EXPECT_NE(formatted.find("`NEXT (c + d)"), std::string::npos);
+  EXPECT_NE(formatted.find("`NEXT(c + d)"), std::string::npos);
   EXPECT_NE(formatted.find("  logic y;"), std::string::npos);
 }
 
@@ -171,10 +168,9 @@ TEST_F(PrinterTest, KeepsBeginAndForkLabelsOnOpeningLine) {
       "endmodule\n";
   const std::string expected =
       "module m;\n"
-      "  always_comb\n"
-      "    begin : blk\n"
-      "      a = b;\n"
-      "    end\n"
+      "  always_comb begin : blk\n"
+      "    a = b;\n"
+      "  end\n"
       "  initial\n"
       "    fork : fblk\n"
       "      a = b;\n"
@@ -210,8 +206,8 @@ TEST_F(PrinterTest, SplitsInstanceParametersWithoutDirectives) {
 
   const auto formatted = formatText(source);
   EXPECT_NE(formatted.find("child #(\n"), std::string::npos);
-  EXPECT_NE(formatted.find("\n  .A (1),\n"), std::string::npos);
-  EXPECT_NE(formatted.find("\n  .B (2)\n"), std::string::npos);
+  EXPECT_NE(formatted.find("\n    .A(1),\n"), std::string::npos);
+  EXPECT_NE(formatted.find("\n    .B(2)\n"), std::string::npos);
   EXPECT_EQ(formatText(formatted), formatted);
 }
 
@@ -416,8 +412,7 @@ TEST_F(PrinterTest, RespectsCrLfLineTerminator) {
   style.line_terminator = format::LineTerminator::kCrLf;
 
   EXPECT_EQ(formatText("module m (); endmodule", style),
-            "module m (\r\n"
-            ");\r\n"
+            "module m ();\r\n"
             "endmodule\r\n");
 }
 
@@ -426,8 +421,7 @@ TEST_F(PrinterTest, PreservesLeadingAndTrailingLineComments) {
                        "// body\n"
                        "logic a; // data\n"
                        "endmodule"),
-            "module m (\n"
-            "); // header\n"
+            "module m (); // header\n"
             "  // body\n"
             "  logic a; // data\n"
             "endmodule\n");
@@ -439,39 +433,31 @@ TEST_F(PrinterTest, PreservesCommentAfterFinalToken) {
   EXPECT_EQ(formatText("module m;\nendmodule\n/* tail */\n"),
             "module m;\nendmodule\n/* tail */\n");
   EXPECT_EQ(formatText("module m; endmodule /* first */ // second"),
-            "module m;\nendmodule /* first */ // second");
+            "module m;\nendmodule /* first */ // second\n");
   EXPECT_EQ(formatText("module m; endmodule\n// tail\n\n"),
-            "module m;\nendmodule\n// tail\n\n");
-}
-
-TEST_F(PrinterTest, PreservesCommentOnlyFile) {
-  EXPECT_EQ(formatText("// only comment\n"), "// only comment\n");
-  EXPECT_EQ(formatText("/* only comment */"), "/* only comment */");
+            "module m;\nendmodule\n// tail\n");
 }
 
 TEST_F(PrinterTest, PreservesWhitespaceAroundInlineBlockComments) {
   EXPECT_EQ(formatText("module m (); assign y = a/*tight*/b; "
                        "assign z = a /*left*/b; assign w = a/*right*/ b; "
                        "assign v = a /*both*/ b; endmodule"),
-            "module m (\n"
-            ");\n"
-            "  assign y  = a/*tight*/b;\n"
-            "  assign z  = a /*left*/b;\n"
-            "  assign w  = a/*right*/ b;\n"
-            "  assign v  = a /*both*/ b;\n"
+            "module m ();\n"
+            "  assign y = a/*tight*/b;\n"
+            "  assign z = a /*left*/b;\n"
+            "  assign w = a/*right*/ b;\n"
+            "  assign v = a /*both*/ b;\n"
             "endmodule\n");
 }
 
 TEST_F(PrinterTest, PreservesWhitespaceBeforeTrailingLineComments) {
   EXPECT_EQ(formatText("module m (); logic a;   // spaced\nendmodule"),
-            "module m (\n"
-            ");\n"
+            "module m ();\n"
             "  logic a;   // spaced\n"
             "endmodule\n");
 
   EXPECT_EQ(formatText("module m (); logic a;// tight\nendmodule"),
-            "module m (\n"
-            ");\n"
+            "module m ();\n"
             "  logic a;// tight\n"
             "endmodule\n");
 }
@@ -528,8 +514,7 @@ TEST_F(PrinterTest, PrintsCompilerDirectivesAtLeftEdge) {
                        "`include \"defs.svh\"\n"
                        "`endif\n"
                        "endmodule"),
-            "module m (\n"
-            ");\n"
+            "module m ();\n"
             "`ifdef FOO\n"
             "  assign y = 8'd0;\n"
             "`include \"defs.svh\"\n"
@@ -540,11 +525,10 @@ TEST_F(PrinterTest, PrintsCompilerDirectivesAtLeftEdge) {
 TEST_F(PrinterTest, NormalizesNumericLiteralTextBeforeFormatting) {
   EXPECT_EQ(formatText("module m (); assign y = 8'HFF; assign z = 'X; "
                        "assign r = 1E-3; endmodule"),
-            "module m (\n"
-            ");\n"
-            "  assign y  = 8'hff;\n"
-            "  assign z  = 'x;\n"
-            "  assign r  = 1e-3;\n"
+            "module m ();\n"
+            "  assign y = 8'hff;\n"
+            "  assign z = 'x;\n"
+            "  assign r = 1e-3;\n"
             "endmodule\n");
 }
 
@@ -585,7 +569,9 @@ TEST_F(PrinterTest, BoundsSearchForNestedTernaryExpressions) {
   }
   source += "15" + std::string(kNestedTernaryDepth, ')') + "; endmodule\n";
 
-  const auto formatted = formatText(source);
+  auto style = format::FormatStyle::defaults();
+  style.try_wrap_long_lines = true;
+  const auto formatted = formatText(source, style);
   EXPECT_NE(formatted.find("\n  assign out = "), std::string::npos);
   EXPECT_EQ(std::count(formatted.begin(), formatted.end(), '?'),
             kNestedTernaryDepth);
@@ -595,9 +581,68 @@ TEST_F(PrinterTest, BoundsSearchForNestedTernaryExpressions) {
 TEST_F(PrinterTest, DoesNotInsertBeginEndDuringNormalization) {
   EXPECT_EQ(formatText("module m (); always_ff @(posedge clk) if (en) q <= d; "
                        "endmodule"),
-            "module m (\n"
-            ");\n"
+            "module m ();\n"
             "  always_ff @(posedge clk)\n"
             "    if (en) q <= d;\n"
             "endmodule\n");
+}
+
+TEST_F(PrinterTest, MultilineLeadingBlockCommentIsStable) {
+  const std::string source =
+      "module m;\n/* explanation\n * continued\n */\ninitial x = 1; endmodule";
+  const auto once = formatText(source);
+  EXPECT_EQ(once,
+            "module m;\n  /* explanation\n * continued\n */\n"
+            "  initial x = 1;\nendmodule\n");
+  EXPECT_EQ(formatText(once), once) << "Input: " << source;
+}
+
+TEST_F(PrinterTest, RemovesLeadingBlankLinesConsistently) {
+  const std::string source = "\n\n/* explanation */\nmodule m; endmodule";
+  const auto once = formatText(source);
+  EXPECT_EQ(once, "/* explanation */\nmodule m;\nendmodule\n");
+  EXPECT_EQ(formatText(once), once) << "Input: " << source;
+}
+
+TEST_F(PrinterTest, RemovesTrailingBlankLines) {
+  EXPECT_EQ(formatText("module m;\n  logic a;\nendmodule\n\n\n"),
+            "module m;\n  logic a;\nendmodule\n");
+}
+
+TEST_F(PrinterTest, PreservesBlankLineBeforeFinalComment) {
+  EXPECT_EQ(formatText("module m; endmodule\n\n// footer\n\n\n"),
+            "module m;\nendmodule\n\n// footer\n");
+}
+
+TEST_F(PrinterTest, RemovesBlankLinesAfterFinalBlockComment) {
+  EXPECT_EQ(formatText("module m; endmodule /* footer */\n\n\n"),
+            "module m;\nendmodule /* footer */\n");
+}
+
+TEST_F(PrinterTest, PreservesCommentAfterLastToken) {
+  EXPECT_EQ(formatText("module m; endmodule // last comment"),
+            "module m;\nendmodule // last comment\n");
+}
+
+TEST_F(PrinterTest, PreservesTrailingBlockAndLineCommentOrder) {
+  const std::string source = "x = 1; /* block */ // line\n";
+  const auto once = formatText(source);
+  EXPECT_EQ(once, source);
+  EXPECT_EQ(formatText(once), once);
+}
+
+TEST_F(PrinterTest, TrailingMultilineBlockCommentUsesConfiguredLineEndings) {
+  auto style = format::FormatStyle::defaults();
+  style.line_terminator = format::LineTerminator::kCrLf;
+  const auto once = formatText("x = 1; /* first\n second */", style);
+  EXPECT_EQ(once, "x = 1; /* first\r\n second */\r\n");
+  EXPECT_EQ(formatText(once, style), once);
+}
+
+TEST_F(PrinterTest, PreservesCommentOnlyFile) {
+  EXPECT_EQ(formatText("/* explanation */"), "/* explanation */\n");
+}
+
+TEST_F(PrinterTest, PreservesLineCommentOnlyFile) {
+  EXPECT_EQ(formatText("// only comment\n"), "// only comment\n");
 }
