@@ -1,6 +1,7 @@
 import hashlib
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,7 +28,7 @@ class HistoryTest(unittest.TestCase):
 
     def test_snapshot_uses_construct_diagnostics_and_readable_passing_tests(self):
         def test_case(logpath, status, keys, logfile=True):
-            return SimpleNamespace(logpath=logpath, status=status, keys=keys,
+            return SimpleNamespace(logpath=logpath, status=status, keys=Counter(keys),
                                    logfile=logfile, unparsed=False)
 
         result = make_snapshot([
@@ -37,6 +38,9 @@ class HistoryTest(unittest.TestCase):
         ], "a" * 40, "Update formatter", "2026-11-25T10:00:00Z", {"suite": "a"})
         self.assertEqual(result["constructs"], {"Module": ["logs/a"]})
         self.assertEqual(result["passed"], ["logs/b"])
+        self.assertEqual(result["report_metrics"], {
+            "passed": 2, "warning": 1, "failed": 0, "warning_occurrences": 2,
+        })
 
     def test_only_confirms_changes_with_passing_witnesses(self):
         before = snapshot("a", {"Module": ["a", "b"], "Missing": ["x"]}, ["c"])
@@ -48,11 +52,11 @@ class HistoryTest(unittest.TestCase):
     def test_accepts_checks_that_pass_with_other_known_warnings(self):
         before = snapshot("a", {"Import": ["a"], "Static": ["b"], "Missing": ["c"]}, [])
         tests = [
-            SimpleNamespace(logpath="a", status="warning", keys=["construct:Other"],
+            SimpleNamespace(logpath="a", status="warning", keys=Counter(["construct:Other"]),
                             logfile=True, unparsed=False),
-            SimpleNamespace(logpath="b", status="warning", keys=[],
+            SimpleNamespace(logpath="b", status="warning", keys=Counter(),
                             logfile=True, unparsed=True),
-            SimpleNamespace(logpath="c", status="failed", keys=[],
+            SimpleNamespace(logpath="c", status="failed", keys=Counter(),
                             logfile=True, unparsed=False),
         ]
         after = make_snapshot(tests, "b" * 40, "Update formatter",

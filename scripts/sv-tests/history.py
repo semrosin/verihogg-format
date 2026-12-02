@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 
 def read_json(path):
@@ -21,11 +21,23 @@ def config_id(config):
     return hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
 
 
+REPORT_METRICS = {
+    "passed": "Passed",
+    "warning": "With warnings",
+    "failed": "Failed",
+    "warning_occurrences": "Warning occurrences",
+}
+
+
 def make_snapshot(tests, sha, subject, date, config):
     constructs = defaultdict(set)
     passed = set()
     verified = set()
+    statuses = Counter()
+    warning_occurrences = 0
     for test in tests:
+        statuses[test.status] += 1
+        warning_occurrences += sum(test.keys.values())
         for key in test.keys:
             category, _, name = key.partition(":")
             if category == "construct":
@@ -41,6 +53,12 @@ def make_snapshot(tests, sha, subject, date, config):
         "config": config, "config_id": config_id(config),
         "constructs": {name: sorted(witnesses) for name, witnesses in constructs.items()},
         "passed": sorted(passed), "verified": sorted(verified),
+        "report_metrics": {
+            "passed": statuses["passed"],
+            "warning": statuses["warning"],
+            "failed": statuses["failed"],
+            "warning_occurrences": warning_occurrences,
+        },
     }
 
 
@@ -82,15 +100,27 @@ def read_history(archive):
 def run_entry(current, previous, distance):
     comparable = previous is not None and previous["config_id"] == current["config_id"]
     added, lost = compare(previous, current) if comparable else ([], [])
+    # Release notes can identify new syntax that has no diagnostic witness.
+    documented = current.get("documented_support", {})
+    aliases = {alias for names in documented.values() for alias in names}
+    added = sorted((set(added) - aliases) | documented.keys())
     entry = {
         **{key: current[key] for key in ("sha", "date", "subject", "config_id")},
         "base_sha": previous["sha"] if previous else None,
         "commit_count": distance, "baseline": not comparable, "added": added, "lost": lost,
     }
+    if "repository" in current:
+        entry["repository"] = current["repository"]
     if comparable:
+        if "report_metrics" in current and "report_metrics" in previous:
+            entry["report_deltas"] = {
+                name: current["report_metrics"][name] - previous["report_metrics"][name]
+                for name in REPORT_METRICS
+                if name in current["report_metrics"] and name in previous["report_metrics"]
+            }
         before = set(previous["constructs"])
         after = set(current["constructs"])
-        entry["diagnostics_removed"] = sorted(before - after - set(added))
+        entry["diagnostics_removed"] = sorted(before - after - set(added) - aliases)
         entry["diagnostics_added"] = sorted(after - before - set(lost))
     return entry
 
