@@ -15,7 +15,10 @@ slang-driver --version
 # The runner embeds its URL into every test log. Its default is the gitlink
 # recorded by sv-tests, not necessarily the formatter binary being tested.
 python3 - <<'PY'
+import os
 from pathlib import Path
+import sys
+import tempfile
 
 runner = Path('tools/runners/VerihoggFormat.py')
 source = runner.read_text(encoding='utf-8')
@@ -45,12 +48,33 @@ new_warnings = '''        warning_count = len(re.findall(r"^Warning(?: in\\b|:)"
 if source.count(old_warnings) != 1:
     raise SystemExit('Unexpected VerihoggFormat warning handling; review the pinned runner')
 runner.write_text(source.replace(old_warnings, new_warnings), encoding='utf-8')
-PY
-make info
 
 # A successful exit code alone is insufficient: the CLI can return zero when
 # rejecting arguments. Exercise the real runner and verify changed output.
-python3 "$GITHUB_WORKSPACE/formatter/scripts/sv-tests-runner-smoke.py"
+sys.path.insert(0, str(Path('tools').resolve()))
+from runners.VerihoggFormat import VerihoggFormat
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    test_input = root / 'input.sv'
+    test_input.write_text('module m; initial assert (1); endmodule\n')
+    check_runner = VerihoggFormat()
+    repository, sha = os.environ['FORMATTER_REPOSITORY'], os.environ['FORMATTER_SHA']
+    if check_runner.url != f'https://github.com/{repository}/tree/{sha}':
+        raise SystemExit(f'Runner labels the report with the wrong formatter: {check_runner.url}')
+    params = {
+        'files': [str(test_input)], 'incdirs': [str(root)], 'defines': ['TEST=1'],
+        'timeout': '30',
+    }
+    log, code = check_runner.run(str(root / 'work'), params)[:2]
+    if code != 0 or check_runner.warning_count == 0:
+        raise SystemExit(f'Runner did not format and compare a warning test:\n{log}')
+    formatted = root / 'work' / 'formatted' / test_input.name
+    if not formatted.is_file() or formatted.read_text() == test_input.read_text():
+        raise SystemExit('Formatter did not modify the test input')
+    print('Formatter runner smoke test passed')
+PY
+make info
 
 # Match the sv-tests CI order; fusesoc and black-parrot use more resources.
 generators=$(make list-generators)
