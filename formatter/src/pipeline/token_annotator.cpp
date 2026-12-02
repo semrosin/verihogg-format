@@ -427,6 +427,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::Slash:
       case TK::Percent:
       case TK::DoubleStar:
+      case TK::InsideKeyword:
       case TK::PlusColon:
       case TK::MinusColon:
         ft.type = (ctx.top() == Context::kIndex) ? TokenType::kIndexedOperator
