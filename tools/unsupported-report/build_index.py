@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import html
 import os
+import shutil
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -18,6 +19,8 @@ from unsupported_report import CSS, display_html
 
 DEFAULT_PROJECTS_DIR = Path(__file__).resolve().parent / "projects"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "index.html"
+CONSTRUCT_NAV = '<nav class="report-nav" aria-label="Construct reports">'
+PROJECT_LINK = '<a href="projects/index.html">In projects</a>'
 
 INDEX_CSS = """
 a { color: var(--accent); text-decoration: none; }
@@ -116,7 +119,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--projects-dir",
         type=Path,
-        default=DEFAULT_PROJECTS_DIR,
         help="directory containing project HTML pages "
         "(default: tools/unsupported-report/projects)",
     )
@@ -124,11 +126,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "-o",
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
         help="output HTML path (default: tools/unsupported-report/index.html)",
     )
     parser.add_argument("--site", action="store_true", help="render for the combined Pages site")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--assemble-site", nargs=2, type=Path, metavar=("SITE", "ARTIFACTS"),
+        help="add project reports and their navigation to a Pages site",
+    )
+    args = parser.parse_args(argv)
+    if args.assemble_site and (args.projects_dir or args.output or args.site):
+        parser.error("--assemble-site cannot be combined with --projects-dir, --output, or --site")
+    return args
 
 
 def read_page(path: Path) -> ProjectPage:
@@ -279,24 +287,56 @@ def render_html(
     )
 
 
-def main(argv: list[str]) -> int:
-    args = parse_args(argv)
-    projects_dir = args.projects_dir.expanduser().resolve()
+def build_index(projects_dir: Path, output: Path, *, site: bool) -> None:
+    projects_dir = projects_dir.expanduser().resolve()
     if not projects_dir.is_dir():
         die(f"Projects directory does not exist: {projects_dir}")
 
-    output = args.output.expanduser().resolve()
+    output = output.expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
 
     pages = find_pages(projects_dir, output)
     aggregates = aggregate(pages)
-    page = render_html(pages, aggregates, output, site=args.site)
+    page = render_html(pages, aggregates, output, site=site)
     output.write_text(page, encoding="utf-8")
 
     print(
         f"Index: {output} ({len(pages)} projects, {len(aggregates)} constructs)",
         file=sys.stderr,
     )
+
+
+def assemble_site(site: Path, artifacts: Path) -> None:
+    if not artifacts.is_dir():
+        die(f"Missing project artifact directory: {artifacts}")
+
+    pages = {}
+    for name in ("unsupported.html", "constructs.html"):
+        path = site / name
+        page = path.read_text(encoding="utf-8")
+        before, start, after = page.partition(CONSTRUCT_NAV)
+        links, end, rest = after.partition("</nav>")
+        if page.count(CONSTRUCT_NAV) != 1 or not end:
+            die(f"Expected one construct navigation block in {path}")
+        pages[path] = before + start + links + PROJECT_LINK + end + rest
+
+    index = site / "projects" / "index.html"
+    details = index.parent / "details"
+    details.mkdir(parents=True)
+    for page in artifacts.glob("unsupported-*.html"):
+        shutil.copyfile(page, details / page.name)
+
+    build_index(details, index, site=True)
+    for path, page in pages.items():
+        path.write_text(page, encoding="utf-8")
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    if args.assemble_site:
+        assemble_site(*args.assemble_site)
+    else:
+        build_index(args.projects_dir or DEFAULT_PROJECTS_DIR, args.output or DEFAULT_OUTPUT, site=args.site)
     return 0
 
 

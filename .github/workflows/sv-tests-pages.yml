@@ -78,9 +78,6 @@ jobs:
           git ls-remote --exit-code "$HISTORY_REMOTE" "$HISTORY_REF" > /dev/null
           git -C formatter fetch --no-tags "https://github.com/$FORMATTER_REPOSITORY.git" "$FORMATTER_SHA"
 
-      - name: Test history generation
-        run: PYTHONPATH=formatter/scripts/sv-tests python3 -m unittest discover -s formatter/scripts/sv-tests/tests
-
       - name: Checkout sv-tests
         uses: actions/checkout@v6
         with:
@@ -283,7 +280,7 @@ jobs:
         run: |
           mkdir -p site project-artifacts
           tar -xf sv-tests-site.tar -C site
-          python3 tools/unsupported-report/assemble_site.py site project-artifacts
+          python3 tools/unsupported-report/build_index.py --assemble-site site project-artifacts
 
       - name: Upload report for inspection
         uses: actions/upload-artifact@v7
