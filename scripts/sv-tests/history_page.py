@@ -7,7 +7,7 @@ from collections import defaultdict
 from itertools import groupby
 from pathlib import Path
 
-from history import commit_distance, load_history, read_history, read_json, record
+from history import REPORT_METRICS, commit_distance, load_history, read_history, read_json, record
 
 
 def timeline(history):
@@ -30,6 +30,8 @@ def timeline(history):
 
 
 def commit_link(run, repository):
+    if run.get("repository"):
+        repository = "https://github.com/" + html.escape(run["repository"], quote=True)
     sha = html.escape(run["sha"], quote=True)
     subject = html.escape(run["subject"] or sha)
     return f'<a href="{repository}/commit/{sha}">{subject} <code>{sha[:8]}</code></a>'
@@ -49,7 +51,8 @@ def render_history(archive, repository, current):
         if "baseline" not in run:
             return "missing"
         if not (run["baseline"] or run["added"] or run["lost"]
-                or run.get("diagnostics_removed") or run.get("diagnostics_added")):
+                or run.get("diagnostics_removed") or run.get("diagnostics_added")
+                or any(run.get("report_deltas", {}).values())):
             return "unchanged"
         return "entry"
 
@@ -60,6 +63,10 @@ def render_history(archive, repository, current):
         f'<p>{count} unsupported {noun}. '
         '<a href="unsupported.html">View full report</a></p></section>'
     )
+    if any(any(run.get("report_deltas", {}).values()) for run in runs):
+        latest += (
+            '<p class="history-metrics-note">Commit deltas use comparable sv-tests runs, including historical subsets.</p>'
+        )
     entries = []
     for kind, group in groupby(reversed(runs), group_kind):
         if kind != "entry":
@@ -86,6 +93,7 @@ def render_history(archive, repository, current):
 
         for run in group:
             changes = render_changes(run)
+            metrics = render_metrics(run)
             if run["baseline"]:
                 message = ("Test configuration changed. Tracking starts again here."
                            if run["base_sha"] else "First recorded run.")
@@ -93,14 +101,28 @@ def render_history(archive, repository, current):
             commit = f'<h3>{render_commit(run)}</h3>'
             if (run.get("commit_count") or 0) > 1:
                 commit += render_range(run, repository)
+            support = f'<div class="entry-changes">{"".join(changes)}</div>' if changes else ""
             entries.append(
                 f'<li class="history-entry"><div class="commit-meta">{commit}</div>'
-                f'<div class="entry-changes">{"".join(changes)}</div></li>'
+                f'<div class="entry-results">{support}{metrics}</div></li>'
             )
     if entries:
         entries.insert(0, f'<li class="history-latest">{latest}</li>')
         return '<ol class="timeline" role="list">' + "\n".join(entries) + "</ol>"
     return latest + '<p class="history-empty">History will appear after the first recorded run on main.</p>'
+
+
+def render_metrics(run):
+    changes = run.get("report_deltas", {})
+    items = []
+    for name, label in REPORT_METRICS.items():
+        delta = changes.get(name, 0)
+        if delta:
+            number = f"{delta:+,}".replace("-", "−")
+            items.append(f"<div><dt>{label}</dt><dd>{number}</dd></div>")
+    if not items:
+        return ""
+    return '<dl class="report-deltas" aria-label="Report count changes">' + "".join(items) + "</dl>"
 
 
 def render_changes(run):

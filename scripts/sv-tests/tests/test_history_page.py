@@ -63,6 +63,27 @@ class HistoryPageTest(unittest.TestCase):
             self.assertEqual(page.count('<details class="diagnostic-change">'), 2)
             self.assertNotIn("newly supported", page)
 
+    def test_shows_documented_support_and_comparable_report_deltas(self):
+        before = snapshot("a", {"endclass": ["a"]}, [])
+        before["report_metrics"] = {"passed": 10, "warning": 4, "failed": 0}
+        after = snapshot("b", {}, ["a"])
+        after["documented_support"] = {"interface class / endclass": ["endclass"]}
+        after["report_metrics"] = {"passed": 11, "warning": 3, "failed": 0}
+        new_suite = snapshot("c", {}, [], config="suite-b")
+        new_suite["report_metrics"] = {"passed": 500, "warning": 5, "failed": 0}
+
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory)
+            for run in (before, after, new_suite):
+                record(archive, run, 1)
+            page = render_history(archive, "verihogg/verihogg-format", new_suite)
+
+        self.assertIn("<code>interface class / endclass</code>", page)
+        self.assertNotIn("<code>endclass</code>", page)
+        self.assertIn("<dt>Passed</dt><dd>+1</dd>", page)
+        self.assertIn("<dt>With warnings</dt><dd>−1</dd>", page)
+        self.assertEqual(page.count('class="report-deltas"'), 1)
+
     def test_records_once_per_commit_and_config_and_resets_baseline(self):
         first = snapshot("a", {"Module": ["a"]}, [])
         second = snapshot("b", {}, ["a"], subject="Support <Module>")
