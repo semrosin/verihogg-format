@@ -87,6 +87,13 @@ class SVParser {
     auto operator==(const BlockFrame&) const -> bool = default;
   };
 
+  enum class ListKind : uint8_t {
+    kPortDeclarations,
+    kFormalParameters,
+    kActualParameters,
+    kPortConnections,
+  };
+
   struct ParserState {
     size_t pos = 0;
     Line line;
@@ -133,14 +140,16 @@ class SVParser {
 
   // ---- line management ----
 
-  auto addLine() -> void {
+  auto addLine(size_t continuationIndent = 0) -> void {
     if (line_.tokens.empty()) {
       return;
     }
+    line_.nesting_level = indent_level_;
     line_.indentation_spaces =
         startsWithCompilerDirective(line_)
             ? 0
-            : indent_level_ * style_.get().indentation_spaces;
+            : indent_level_ * style_.get().indentation_spaces +
+                  continuationIndent;
     lines_.push_back(std::move(line_));
     line_ = Line{};
   }
@@ -153,7 +162,7 @@ class SVParser {
     }
     consumeInto(line);
     int depth = 1;
-    while (pos_ < tokens_.size() && depth > 0) {
+    while (pos_ < tokens_.size() && !at(TK::EndOfFile) && depth > 0) {
       if (at(open)) {
         ++depth;
       } else if (at(close)) {
@@ -187,6 +196,176 @@ class SVParser {
     addLine();
   }
 
+  // Look-ahead scan of one typedef statement. std::nullopt means the
+  // statement boundary is not a plain depth-0 semicolon (missing close,
+  // compiler directive, conditional boundary) and the caller must fall back
+  // to consumeUntilSemi().
+  struct TypedefScan {
+    size_t end = 0;        // offset of the terminating ';'
+    size_t body_open = 0;  // offset of the depth-0 '{'
+    bool has_brace = false;
+    bool is_struct_union = false;
+  };
+
+  [[nodiscard]] auto scanTypedef() const -> std::optional<TypedefScan> {
+    TypedefScan scan;
+    size_t paren = 0;
+    size_t bracket = 0;
+    size_t brace = 0;
+    bool seen_struct_union = false;
+    for (size_t i = 0;; ++i) {
+      const Token tok = peek(i);
+      if (tok.kind == TK::EndOfFile || isCompilerDirective(tok) ||
+          isConditionalBoundaryDirective(tok)) {
+        return std::nullopt;
+      }
+      switch (tok.kind) {
+        case TK::StructKeyword:
+        case TK::UnionKeyword:
+          seen_struct_union = true;
+          break;
+        case TK::Semicolon:
+          if (paren == 0 && bracket == 0 && brace == 0) {
+            scan.end = i;
+            return scan;
+          }
+          break;
+        case TK::OpenParenthesis:
+          ++paren;
+          break;
+        case TK::CloseParenthesis:
+          if (paren == 0) {
+            return std::nullopt;
+          }
+          --paren;
+          break;
+        case TK::OpenBracket:
+          ++bracket;
+          break;
+        case TK::CloseBracket:
+          if (bracket == 0) {
+            return std::nullopt;
+          }
+          --bracket;
+          break;
+        case TK::OpenBrace:
+          if (brace == 0 && paren == 0 && bracket == 0 && !scan.has_brace) {
+            scan.has_brace = true;
+            scan.body_open = i;
+            scan.is_struct_union = seen_struct_union;
+          }
+          ++brace;
+          break;
+        case TK::ApostropheOpenBrace:
+          ++brace;
+          break;
+        case TK::CloseBrace:
+          if (brace == 0) {
+            return std::nullopt;
+          }
+          --brace;
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  // Layout per the lowRISC style guide:
+  //   - simple typedef: one line;
+  //   - struct/union and enum: always split — header, body, close;
+  //     every struct member and every enum entry goes on its own line
+  //     (the tabular aligner then lines up '=' in valued enums).
+  auto parseTypedef() -> void {
+    const std::optional<TypedefScan> scan = scanTypedef();
+    if (!scan) {
+      consumeUntilSemi();
+      return;
+    }
+    const bool split = scan->has_brace;
+    if (!split) {
+      for (size_t i = 0; i <= scan->end; ++i) {
+        consumeInto(line_);
+      }
+      addLine();
+      return;
+    }
+
+    // Header: typedef ... {
+    for (size_t i = 0; i <= scan->body_open; ++i) {
+      consumeInto(line_);
+    }
+    addLine();
+    ++indent_level_;
+
+    size_t paren = 0;
+    size_t bracket = 0;
+    size_t brace = 0;
+    if (scan->is_struct_union) {
+      // One member declaration per line, terminated by a depth-0 ';'.
+      while (!at(TK::EndOfFile)) {
+        if (at(TK::CloseBrace) && brace == 0) {
+          break;
+        }
+        if (at(TK::OpenParenthesis)) {
+          ++paren;
+        } else if (at(TK::CloseParenthesis)) {
+          --paren;
+        } else if (at(TK::OpenBracket)) {
+          ++bracket;
+        } else if (at(TK::CloseBracket)) {
+          --bracket;
+        } else if (at(TK::OpenBrace) || at(TK::ApostropheOpenBrace)) {
+          ++brace;
+        } else if (at(TK::CloseBrace)) {
+          --brace;
+        } else if (at(TK::Semicolon) && paren == 0 && bracket == 0 &&
+                   brace == 0) {
+          consumeInto(line_);
+          addLine();
+          continue;
+        }
+        consumeInto(line_);
+      }
+    } else {
+      // One enum entry per line, terminated by a depth-0 ','.
+      while (!at(TK::EndOfFile)) {
+        if (at(TK::CloseBrace) && brace == 0) {
+          break;
+        }
+        if (at(TK::OpenParenthesis)) {
+          ++paren;
+        } else if (at(TK::CloseParenthesis)) {
+          --paren;
+        } else if (at(TK::OpenBracket)) {
+          ++bracket;
+        } else if (at(TK::CloseBracket)) {
+          --bracket;
+        } else if (at(TK::OpenBrace) || at(TK::ApostropheOpenBrace)) {
+          ++brace;
+        } else if (at(TK::CloseBrace)) {
+          --brace;
+        } else if (at(TK::Comma) && paren == 0 && bracket == 0 && brace == 0) {
+          consumeInto(line_);
+          addLine();
+          continue;
+        }
+        consumeInto(line_);
+      }
+    }
+    addLine();
+    --indent_level_;
+
+    // Close: } name;
+    while (!at(TK::EndOfFile)) {
+      consumeInto(line_);
+      if (line_.tokens.back().kind == TK::Semicolon) {
+        break;
+      }
+    }
+    addLine();
+  }
+
   auto warnUnsupported(Token tok, std::string_view construct) -> void {
     warnings_.push_back({
         .location = tok.location(),
@@ -195,6 +374,7 @@ class SVParser {
                    std::string(construct) +
                    (recovery_enabled_ ? "'; original text preserved"
                                       : "'; original source unavailable"),
+        .construct = std::string(construct),
     });
   }
 
@@ -480,7 +660,9 @@ class SVParser {
     lines_.push_back(
         Line{.tokens = {},
              .raw_text = std::string(source_.substr(begin, end - begin)),
-             .is_opaque = true});
+             .is_opaque = true,
+             .source_offset = begin,
+             .case_label_colon = std::nullopt});
     preserved_source_end_ = end;
   }
 
@@ -560,7 +742,11 @@ class SVParser {
     const size_t start = pos_;
     warnUnsupported(peek(), unsupportedConstructName(peek()));
     if (!recovery_enabled_) {
+      const size_t first_line = lines_.size();
       consumeUntilSemi();
+      for (size_t i = first_line; i < lines_.size(); ++i) {
+        lines_.at(i).is_fallback = true;
+      }
       return;
     }
     emitOpaque(start, findOuterBoundary(start));
@@ -572,6 +758,7 @@ class SVParser {
         .code = "incompatible-conditional-branches",
         .message = "conditional compilation branches leave incompatible parser "
                    "states; continuing with the first branch structure",
+        .construct = "incompatible conditional compilation branches",
     });
   }
 
@@ -838,6 +1025,12 @@ class SVParser {
   }
 
   auto parseIndentedStatement() -> void {
+    if (at(TK::BeginKeyword) && !lines_.empty()) {
+      line_ = std::move(lines_.back());
+      lines_.pop_back();
+      parseStatement();
+      return;
+    }
     const size_t stack_size_before = block_stack_.size();
     ++indent_level_;
     parseStatement();
@@ -976,9 +1169,12 @@ class SVParser {
       case TK::ReturnKeyword:
       case TK::StringKeyword:
       case TK::TimeKeyword:
-      case TK::TypedefKeyword:
       case TK::VoidKeyword:
         consumeUntilSemi();
+        break;
+
+      case TK::TypedefKeyword:
+        parseTypedef();
         break;
 
       default:
@@ -1042,14 +1238,14 @@ class SVParser {
     }
     if (at(TK::Hash)) {
       consumeInto(line_);
-      parseParenthesizedListInto(line_);
+      parseParenthesizedList(ListKind::kActualParameters);
       while (at(TK::Directive)) {
         addLine();
         parseDirectiveLine();
       }
     }
     consumeInto(line_);  // instance name
-    parseParenthesizedListInto(line_);
+    parseParenthesizedList(ListKind::kPortConnections);
     if (at(TK::Semicolon)) {
       consumeInto(line_);
     }
@@ -1171,13 +1367,50 @@ class SVParser {
     }
   }
 
-  // Each top-level comma-separated item in a parenthesized list gets its own
-  // UnwrappedLine, so parameters and ports can expand vertically.
-  auto parseParenthesizedListInto(Line& line) -> void {
+  [[nodiscard]] auto listItemIndentation(ListKind kind) const -> size_t {
+    if (line_.tokens.empty()) {
+      return 0;
+    }
+    // The named actual options must not change positional arguments.
+    if ((kind == ListKind::kActualParameters ||
+         kind == ListKind::kPortConnections) &&
+        line_.tokens.front().kind != TK::Dot) {
+      return 0;
+    }
+
+    const auto& style = style_.get();
+    IndentationPolicy policy = defaults::kIndentationPolicy;
+    switch (kind) {
+      case ListKind::kPortDeclarations:
+        policy = style.port_declarations_indentation;
+        break;
+      case ListKind::kFormalParameters:
+        policy = style.formal_parameters_indentation;
+        break;
+      case ListKind::kActualParameters:
+        policy = style.named_parameter_indentation;
+        break;
+      case ListKind::kPortConnections:
+        policy = style.named_port_indentation;
+        break;
+    }
+    return policy == IndentationPolicy::kIndent ? style.indentation_spaces
+                                                : style.wrap_spaces;
+  }
+
+  // Each top-level comma-separated item gets its own UnwrappedLine.
+  // Continuation indentation belongs to items, not the surrounding block.
+  auto parseParenthesizedList(ListKind kind) -> void {
     if (!at(TK::OpenParenthesis)) {
       return;
     }
-    line.tokens.push_back(consume());
+    consumeInto(line_);
+
+    // Empty list: keep "()" on the current line instead of splitting.
+    if (at(TK::CloseParenthesis)) {
+      consumeInto(line_);
+      return;
+    }
 
     addLine();
     int parenDepth = 0;
@@ -1194,23 +1427,23 @@ class SVParser {
       }
 
       if (atTopLevel() && isCompilerDirective(peek()) &&
-          (line.tokens.empty() || hasLeadingNewline(peek()))) {
-        addLine();
+          (line_.tokens.empty() || hasLeadingNewline(peek()))) {
+        addLine(listItemIndentation(kind));
 
-        consumeInto(line);
+        consumeInto(line_);
         while (pos_ < tokens_.size() && !at(TK::EndOfFile)) {
           if (hasLeadingNewline(peek())) {
             break;
           }
-          consumeInto(line);
+          consumeInto(line_);
         }
         addLine();
         continue;
       }
 
       if (at(TK::Comma) && atTopLevel()) {
-        consumeInto(line);
-        addLine();
+        consumeInto(line_);
+        addLine(listItemIndentation(kind));
         continue;
       }
 
@@ -1243,28 +1476,30 @@ class SVParser {
         default:
           break;
       }
-      consumeInto(line);
+      consumeInto(line_);
     }
-    addLine();
+    addLine(listItemIndentation(kind));
     if (at(TK::CloseParenthesis)) {
-      line.tokens.push_back(consume());
+      consumeInto(line_);
     }
   }
 
   // module foo #(...) (...); ... endmodule
   auto parseStructuralBlock(TK closeKw) -> void {
     consumeInto(line_);  // module / interface / ...
+    if (at(TK::AutomaticKeyword) || at(TK::StaticKeyword)) {
+      consumeInto(line_);
+    }
     // name
     if (!at(closeKw) && !at(TK::Semicolon) && !at(TK::EndOfFile)) {
       consumeInto(line_);
     }
-    // optional #(param list) — consumed flat for now
+    // optional #(formal parameter list)
     if (at(TK::Hash)) {
       consumeInto(line_);
-      consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
+      parseParenthesizedList(ListKind::kFormalParameters);
     }
-    // port list: each port is a child line of the '(' node
-    parseParenthesizedListInto(line_);
+    parseParenthesizedList(ListKind::kPortDeclarations);
     if (at(TK::Semicolon)) {
       consumeInto(line_);
     }
@@ -1276,6 +1511,18 @@ class SVParser {
   // class / function / task ... endclass / endfunction / endtask
   auto parseNamedBlock(TK closeKw) -> void {
     consumeInto(line_);  // keyword
+    if (closeKw == TK::EndClassKeyword) {
+      if (at(TK::AutomaticKeyword) || at(TK::StaticKeyword)) {
+        consumeInto(line_);
+      }
+      if (at(TK::Identifier)) {
+        consumeInto(line_);  // class name
+      }
+      if (at(TK::Hash)) {
+        consumeInto(line_);
+        parseParenthesizedList(ListKind::kFormalParameters);
+      }
+    }
     while (!at(TK::Semicolon) && !at(TK::EndOfFile) && !at(closeKw)) {
       if (at(TK::OpenParenthesis)) {
         consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
@@ -1341,6 +1588,12 @@ class SVParser {
     parseIndentedStatement();
 
     if (at(TK::ElseKeyword)) {
+      if (!style_.get().wrap_end_else_clauses && !lines_.empty() &&
+          !lines_.back().tokens.empty() && lines_.back().tokens.size() == 1 &&
+          lines_.back().tokens.front().kind == TK::EndKeyword) {
+        line_ = std::move(lines_.back());
+        lines_.pop_back();
+      }
       consumeInto(line_);  // else
       if (at(TK::IfKeyword)) {
         // else if: `if (...)` is added into the same line_ that already has
@@ -1388,6 +1641,7 @@ class SVParser {
       consumeInto(line_);
       if (at(TK::Colon)) {
         consumeInto(line_);
+        line_.case_label_colon = line_.tokens.size() - 1;
       }
     } else {
       while (!at(TK::Colon) && !at(TK::Directive) && !at(TK::EndOfFile) &&
@@ -1396,6 +1650,7 @@ class SVParser {
       }
       if (at(TK::Colon)) {
         consumeInto(line_);
+        line_.case_label_colon = line_.tokens.size() - 1;
       }
     }
     addLine();
