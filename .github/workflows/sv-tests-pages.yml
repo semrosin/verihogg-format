@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 env:
-  FORMATTER_REPOSITORY: DaryaNechaeva/verihogg-format
-  FORMATTER_SHA: 8ffb2a0dec93bd151dcabfae16a00e7d8c4e3f0f
+  FORMATTER_REPOSITORY: semrosin/verihogg-format
+  FORMATTER_SHA: 9e0df9076dfbd0683d386c7934d52f7b62037ace
 
 concurrency:
   group: sv-tests-pages
