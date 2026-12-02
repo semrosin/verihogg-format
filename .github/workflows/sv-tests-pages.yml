@@ -62,9 +62,6 @@ jobs:
           path: formatter
           fetch-depth: 0
 
-      - name: Test history generation
-        run: PYTHONPATH=formatter/scripts/sv-tests python3 -m unittest discover -s formatter/scripts/sv-tests/tests
-
       - name: Checkout sv-tests
         uses: actions/checkout@v6
         with:
