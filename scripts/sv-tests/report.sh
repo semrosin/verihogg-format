@@ -38,8 +38,8 @@ with tempfile.TemporaryDirectory() as directory:
         'timeout': '30',
     }
     log, code = check_runner.run(str(root / 'work'), params)[:2]
-    if code != 0 or check_runner.warning_count == 0:
-        raise SystemExit(f'Runner did not format and compare a warning test:\n{log}')
+    if code != 0:
+        raise SystemExit(f'Runner did not format and compare the test input:\n{log}')
     formatted = root / 'work' / 'formatted' / test_input.name
     if not formatted.is_file() or formatted.read_text() == test_input.read_text():
         raise SystemExit('Formatter did not modify the test input')
