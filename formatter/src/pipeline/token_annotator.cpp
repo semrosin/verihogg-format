@@ -609,6 +609,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::ImplementsKeyword:
       case TK::NewKeyword:
       case TK::RandKeyword:
+      case TK::DistKeyword:
         ft.type = TokenType::kGeneric;
         continue;
 
@@ -618,6 +619,11 @@ auto TokenAnnotator::determineTokenTypes(
         continue;
 
       case TK::OrMinusArrow:  // |->
+        ft.type = TokenType::kBinaryOperator;
+        continue;
+
+      case TK::ColonEquals:
+      case TK::ColonSlash:
         ft.type = TokenType::kBinaryOperator;
         continue;
 
