@@ -9,7 +9,7 @@ permissions:
 
 env:
   FORMATTER_REPOSITORY: semrosin/verihogg-format
-  FORMATTER_SHA: 9e0df9076dfbd0683d386c7934d52f7b62037ace
+  FORMATTER_SHA: f029c197e13cf298abab641de506e01841ee4589
 
 concurrency:
   group: sv-tests-pages
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout formatter from PR #35
+      - name: Checkout formatter with PRs #35 and #53
         uses: actions/checkout@v6
         with:
           repository: ${{ env.FORMATTER_REPOSITORY }}
@@ -64,7 +64,7 @@ jobs:
     env:
       RUNNERS_FILTER: VerihoggFormat
       HISTORY_REMOTE: https://github.com/semrosin/verihogg-format.git
-      HISTORY_REF: refs/heads/chore/pr35-history-archive
+      HISTORY_REF: refs/heads/chore/stacked-constructs-history
     steps:
       - name: Checkout report tools
         uses: actions/checkout@v6
@@ -73,7 +73,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify PR #35 preview inputs
+      - name: Verify formatter preview inputs
         run: |
           git ls-remote --exit-code "$HISTORY_REMOTE" "$HISTORY_REF" > /dev/null
           git -C formatter fetch --no-tags "https://github.com/$FORMATTER_REPOSITORY.git" "$FORMATTER_SHA"
@@ -138,7 +138,7 @@ jobs:
         working-directory: sv-tests
         run: bash "$GITHUB_WORKSPACE/formatter/scripts/sv-tests/report.sh" "$GITHUB_WORKSPACE/report-generators/tools"
 
-      - name: Render PR #35 support history
+      - name: Render preview support history
         run: |
           bash formatter/scripts/sv-tests/publish-history.sh formatter sv-tests/out/report \
             "$RUNNER_TEMP/formatter-history-snapshot.json"
