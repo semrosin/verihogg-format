@@ -69,6 +69,8 @@ struct Penalty {
     case TK::RealLiteral:
     case TK::TimeLiteral:
     case TK::StringLiteral:
+    case TK::ThisKeyword:
+    case TK::NullKeyword:
     case TK::CloseParenthesis:
     case TK::CloseBracket:
     case TK::CloseBrace:
@@ -87,6 +89,7 @@ enum class Context : uint8_t {
   kIndex,
   kInstancePorts,
   kConcatenation,
+  kAssignmentPattern,
   kCaseBody,
 };
 
@@ -303,9 +306,13 @@ auto TokenAnnotator::determineTokenTypes(
         continue;
 
       case TK::DefaultKeyword:
-        // A case-item label line starts with 'default' and ends with ':'.
-        ft.type = (label_colon && i == 0) ? TokenType::kDefaultKeyword
-                                          : TokenType::kUnknown;
+        // Case-item labels start a logical line. Assignment-pattern defaults
+        // can also appear after an opening brace or a preceding item.
+        ft.type = (i == 0 || (ctx.top() == Context::kAssignmentPattern &&
+                              i + 1 < tokens.size() &&
+                              tokens[i + 1].token.kind == TK::Colon))
+                      ? TokenType::kDefaultKeyword
+                      : TokenType::kUnknown;
         continue;
 
       // -- Separators ----------------------------------------------------
@@ -316,6 +323,9 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::Colon:
         if (label_colon && i == *label_colon) {
           ft.type = TokenType::kCaseLabelColon;
+        } else if (ctx.top() == Context::kAssignmentPattern &&
+                   prev_kind == TK::DefaultKeyword) {
+          ft.type = TokenType::kAssignmentPatternColon;
         } else {
           ft.type = (ctx.top() == Context::kIndex) ? TokenType::kRangeColon
                                                    : TokenType::kColon;
@@ -364,6 +374,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::RealKeyword:
       case TK::ShortRealKeyword:
       case TK::RealTimeKeyword:
+      case TK::TimeKeyword:
       case TK::StringKeyword:
       case TK::VoidKeyword:
       case TK::CHandleKeyword:
@@ -372,6 +383,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::SignedKeyword:
       case TK::PackedKeyword:
       case TK::TypedefKeyword:
+      case TK::TypeKeyword:
       case TK::EnumKeyword:
       case TK::StructKeyword:
       case TK::UnionKeyword:
@@ -415,11 +427,19 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::Slash:
       case TK::Percent:
       case TK::DoubleStar:
+      case TK::InsideKeyword:
+      case TK::PlusColon:
+      case TK::MinusColon:
         ft.type = (ctx.top() == Context::kIndex) ? TokenType::kIndexedOperator
                                                  : TokenType::kBinaryOperator;
         continue;
 
       // -- Potentially unary -------------------------------------------
+      case TK::DoublePlus:
+        ft.type = isOperand(prev_kind) ? TokenType::kPostfixOperator
+                                       : TokenType::kUnaryOperator;
+        continue;
+
       case TK::Plus:
       case TK::Minus:
       case TK::Star:
@@ -427,7 +447,9 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::Or:
       case TK::Xor:
       case TK::XorTilde:
-        if (ctx.top() == Context::kIndex) {
+        if (kind == TK::Star && prev_kind == TK::At) {
+          ft.type = TokenType::kGeneric;
+        } else if (ctx.top() == Context::kIndex) {
           ft.type = TokenType::kIndexedOperator;
         } else if ((prev_kind == TK::Unknown &&
                     (kind == TK::And || kind == TK::Or || kind == TK::Xor)) ||
@@ -481,7 +503,8 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::OpenBrace:
         ft.type = TokenType::kGeneric;
-        if (ctx.top() == Context::kConcatenation &&
+        if ((ctx.top() == Context::kConcatenation ||
+             ctx.top() == Context::kAssignmentPattern) &&
             (prev_kind == TK::IntegerLiteral || prev_kind == TK::Identifier ||
              prev_kind == TK::CloseParenthesis ||
              prev_type == TokenType::kMacroUsage)) {
@@ -534,7 +557,13 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::ApostropheOpenBrace:
         ft.type = TokenType::kGeneric;
-        ctx.push(Context::kConcatenation);
+        ctx.push(Context::kAssignmentPattern);
+        continue;
+
+      case TK::Dollar:
+        // Queue dimensions and unbounded ranges use '$' inside brackets.
+        ft.type = ctx.top() == Context::kIndex ? TokenType::kGeneric
+                                               : TokenType::kUnknown;
         continue;
 
       // Recognized tokens handled by the general spacing rules.
@@ -545,12 +574,37 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::UnbasedUnsizedLiteral:
       case TK::Apostrophe:
       case TK::ParameterKeyword:
+      case TK::TimeUnitKeyword:
+      case TK::SpecParamKeyword:
+      case TK::ClockingKeyword:
+      case TK::EndClockingKeyword:
+      case TK::GlobalKeyword:
+      case TK::RandSequenceKeyword:
+      case TK::EndSequenceKeyword:
+      case TK::SpecifyKeyword:
+      case TK::EndSpecifyKeyword:
       case TK::LocalParamKeyword:
       case TK::GenVarKeyword:
+      case TK::DefParamKeyword:
+      case TK::VarKeyword:
+      case TK::ExternKeyword:
+      case TK::WaitKeyword:
+      case TK::SuperKeyword:
+      case TK::ThisKeyword:
+      case TK::NullKeyword:
+      case TK::BufKeyword:
+      case TK::NotKeyword:
+      case TK::ForceKeyword:
+      case TK::ReleaseKeyword:
       case TK::AutomaticKeyword:
+      case TK::VirtualKeyword:
+      case TK::PureKeyword:
+      case TK::ConstraintKeyword:
       case TK::ExtendsKeyword:
-      case TK::TypeKeyword:
       case TK::ReturnKeyword:
+      case TK::RandKeyword:
+      case TK::DistKeyword:
+      case TK::SoftKeyword:
       case TK::StaticKeyword:
       case TK::ImplementsKeyword:
       case TK::NewKeyword:
@@ -563,7 +617,14 @@ auto TokenAnnotator::determineTokenTypes(
         continue;
 
       case TK::OrMinusArrow:  // |->
+      case TK::ColonEquals:
+      case TK::ColonSlash:
         ft.type = TokenType::kBinaryOperator;
+        continue;
+
+      case TK::MinusArrow:  // implication or blocking event trigger
+        ft.type = isOperand(prev_kind) ? TokenType::kBinaryOperator
+                                       : TokenType::kGeneric;
         continue;
 
       case TK::AssignKeyword:
@@ -596,7 +657,7 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::AndKeyword:
       case TK::XorKeyword:
         ft.type = (prev_kind == TK::Dot) ? TokenType::kArrayReductionMethod
-                                         : TokenType::kUnknown;
+                                         : TokenType::kGeneric;
         continue;
 
       default:
@@ -704,6 +765,9 @@ auto implSpacesRequired(TokenPair p) -> size_t {
   if (left.type == TokenType::kUnaryOperator) {
     return 0;
   }
+  if (right.type == TokenType::kPostfixOperator) {
+    return 0;
+  }
   if (left.type == TokenType::kHash) {
     return 0;
   }
@@ -721,8 +785,9 @@ auto implSpacesRequired(TokenPair p) -> size_t {
       left.type == TokenType::kIndexedOperator) {
     return 0;
   }
-  // Case item: no whitespace before the label colon, one space after it.
-  if (right.type == TokenType::kCaseLabelColon) {
+  // Case-item and assignment-pattern default labels have no preceding space.
+  if (right.type == TokenType::kCaseLabelColon ||
+      right.type == TokenType::kAssignmentPatternColon) {
     return 0;
   }
   if (right.token.kind == TK::OpenBracket &&

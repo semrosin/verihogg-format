@@ -1120,3 +1120,397 @@ TEST_F(FormattingTest, EndLabeledElseSameLineNormalize) {
   EXPECT_NE(out.find("else begin : blk_b"), std::string::npos);
   EXPECT_EQ(out.find("end : blk_a else"), std::string::npos);
 }
+
+TEST_F(FormattingTest, ImplicitSensitivityListKeepsBeginEndBalanced) {
+  const auto result = formatResult(
+      "module m; reg b; always @* begin if(a) b=1; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("always @* begin"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("end\nendmodule"), std::string::npos);
+}
+
+TEST_F(FormattingTest, RealDeclarationIsFormatted) {
+  const auto result = formatResult("module m; real value; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("  real value;\n"), std::string::npos);
+}
+
+TEST_F(FormattingTest, OrEventSeparatorAndGatePrimitiveAreFormatted) {
+  const auto result = formatResult(
+      "module m; always @(a or b) y=a; or g1 (z,a,b); endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("@(a or b)"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("or g1"), std::string::npos);
+}
+
+TEST_F(FormattingTest, IndexedPartSelectPlusColonIsFormatted) {
+  const auto result =
+      formatResult("module m; assign y = data[base +: 8]; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("data[base+:8]"), std::string::npos);
+}
+
+TEST_F(FormattingTest, PrefixAndPostfixIncrementAreFormatted) {
+  const auto result = formatResult(
+      "module m; initial begin ++i; i++; for (j=0; j<4; j++) i++; end "
+      "endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("++i;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("i++;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("j++"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ImmediateAssertionIsFormatted) {
+  const auto result = formatResult(
+      "module m; initial begin A: assert (a) else $error(\"bad\"); "
+      "assert (b) x=1; else x=0; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("assert (a) else $error"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("assert (b) x = 1;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("else x"), std::string::npos);
+}
+
+TEST_F(FormattingTest, DeferredImmediateAssertionIsFormatted) {
+  const auto result = formatResult(
+      "module m; logic a; assert #0 (a != 0); "
+      "assert final (a != 0); "
+      "initial begin A: assert #0 (a) else $error(\"bad\"); end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("assert #0 (a != 0);"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("assert #0 (a) else $error"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("assert final (a != 0);"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, AttributedCaseKeepsDefaultItem) {
+  const auto result = formatResult(
+      "module m; initial begin (* full_case, parallel_case *) "
+      "case (a) 0: b=1; default: b=0; endcase end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("full_case, parallel_case"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("case (a)"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("default: b = 0;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, DefaultClockingBlockIsFormatted) {
+  const auto result = formatResult(
+      "module m(input clk); default clocking @ (posedge clk); "
+      "default input #10ns output #5ns; endclocking endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("default clocking @(posedge clk);"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("default input #10ns output #5ns;"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("endclocking"), std::string::npos);
+}
+
+TEST_F(FormattingTest, AssignmentPatternDefaultIsFormatted) {
+  const auto result = formatResult(
+      "module m; int a[2] = '{default:1}; "
+      "int b[2] = '{0:1, default:0}; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("default: 1"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("default: 0"), std::string::npos);
+  EXPECT_EQ(result.formatted_text.find("default :"), std::string::npos);
+}
+
+TEST_F(FormattingTest, AnonymousEnumDeclarationIsFormatted) {
+  const auto result = formatResult(
+      "module m; enum logic [1:0] {idle, busy} state; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("enum logic [1:0] {"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("idle,"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("busy"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("} state;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, QueueDimensionDollarIsFormatted) {
+  const auto result = formatResult("module m; int q[$]; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("int q[$];"), std::string::npos);
+}
+
+TEST_F(FormattingTest, AutomaticLifetimeQualifierIsFormatted) {
+  const auto result = formatResult(
+      "module m; function automatic int f(); return 1; endfunction "
+      "initial begin automatic int x; x=f(); end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("function automatic int f()"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("automatic int x;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, AnonymousStructDeclarationIsFormatted) {
+  const auto result = formatResult(
+      "module m; struct packed {logic [7:0] data; logic valid;} s; "
+      "endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("struct packed {"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("logic [7:0]"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("data;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("valid;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("} s;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, RandClassPropertyIsFormatted) {
+  const auto result = formatResult("class C; rand int value; endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("rand int value;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, EventDeclarationIsFormatted) {
+  const auto result = formatResult("module m; event ready; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("event ready;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ClassExtendsClauseIsFormatted) {
+  const auto result =
+      formatResult("class Derived extends Base; int value; endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("class Derived extends Base;"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, ShortIntDeclarationIsFormatted) {
+  const auto result = formatResult("module m; shortint value; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("shortint value;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, IndexedPartSelectMinusColonIsFormatted) {
+  const auto result =
+      formatResult("module m; assign y = data[base -: 8]; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("data[base-:8]"), std::string::npos);
+}
+
+TEST_F(FormattingTest, DefparamStatementIsFormatted) {
+  const auto result =
+      formatResult("module m; child u(); defparam u.W=8; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("defparam u.W = 8;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, TypeParameterIsFormatted) {
+  const auto result =
+      formatResult("module m #(parameter type T=int)(); T value; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("parameter type T = int"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, TimeDeclarationIsFormatted) {
+  const auto result = formatResult("module m; time ticks; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("time ticks;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, VirtualMethodAndInterfaceVariableAreFormatted) {
+  const auto result = formatResult(
+      "class C; virtual function void f(); endfunction "
+      "virtual interface bus_if bus; endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("virtual function void f()"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("virtual interface bus_if bus;"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, DisableStatementIsFormatted) {
+  const auto result = formatResult(
+      "module m; initial begin : work disable work; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("disable work;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, PureVirtualMethodPrototypeIsFormatted) {
+  const auto result = formatResult(
+      "class C; pure virtual function void f(); int value; endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("pure virtual function void f();"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("int value;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, BufGatePrimitiveIsFormatted) {
+  const auto result = formatResult("module m; buf g1 (y,a); endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("buf g1"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ForceStatementIsFormatted) {
+  const auto result = formatResult("module m; initial force y=a; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("force y = a;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, DefaultCaseItemWithoutColonIsFormatted) {
+  const auto result = formatResult(
+      "module m; always @* begin casex(a) 1: b=1; default b=0; endcase "
+      "end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("default"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("b = 0;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ExternMethodPrototypeIsFormatted) {
+  const auto result =
+      formatResult("class C; extern function void f(int value); endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("extern function void f(int value);"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, VarDeclarationAndForInitializerAreFormatted) {
+  const auto result = formatResult(
+      "module m; var int count; initial for (var int i=0; i<4; i++) "
+      "count+=i; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("var int count;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("var int i = 0"), std::string::npos);
+}
+
+TEST_F(FormattingTest, WaitStatementAndWaitForkAreFormatted) {
+  const auto result = formatResult(
+      "module m; initial begin wait (ready) #10 value=1; wait fork; "
+      "value=2; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("wait (ready)"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("wait fork;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("value = 2;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, XorGatePrimitiveIsFormatted) {
+  const auto result = formatResult("module m; xor g1 (sum,a,b); endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("xor g1"), std::string::npos);
+}
+
+TEST_F(FormattingTest, SpecifyBlockWithSpecparamsIsFormatted) {
+  const auto result = formatResult(
+      "module m; specify specparam tRise=150, tFall=200; "
+      "specparam tControl=40; endspecify endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("specify\n"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("specparam tRise"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("= 150, tFall = 200;"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("specparam tControl = 40;"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("endspecify\n"), std::string::npos);
+}
+
+TEST_F(FormattingTest, TimeunitDeclarationsAreFormatted) {
+  const auto result = formatResult(
+      "timeunit 100ps / 10ps; module m; timeunit 1ns / 1ps; endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("timeunit 100ps / 10ps;"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("timeunit 1ns / 1ps;"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, AndGatePrimitiveIsFormatted) {
+  const auto result = formatResult("module m; and a1 (y,a,b); endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("and a1"), std::string::npos);
+}
+
+TEST_F(FormattingTest, UniqueCaseIsFormatted) {
+  const auto result = formatResult(
+      "module m; initial begin unique case (a) 0: b=1; "
+      "default: b=0; endcase end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("unique case (a)"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("endcase"), std::string::npos);
+}
+
+TEST_F(FormattingTest, SuperMethodCallIsFormatted) {
+  const auto result = formatResult(
+      "class A; function void f(); endfunction endclass "
+      "class B extends A; function void g(); super.f(); "
+      "endfunction endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("super.f();"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ConstraintBlockIsFormatted) {
+  const auto result =
+      formatResult("class a; rand int x; constraint c {x==0; x<5;} endclass\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("constraint c {\n"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("    x == 0;\n"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("    x < 5;\n"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ImplicationAndEventTriggerArrowsAreFormatted) {
+  const auto result = formatResult(
+      "module m; event ev; int a,b,c; initial begin "
+      "c=a->b; ->ev; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("c = a -> b;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("-> ev;"), std::string::npos);
+}
+
+TEST_F(FormattingTest, ReleaseStatementIsFormatted) {
+  const auto result = formatResult(
+      "module m; logic q; initial begin force q=1; "
+      "release q; if (done) release q; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("release q;"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("if (done) release q;"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, LongintDeclarationsAreFormatted) {
+  const auto result = formatResult(
+      "module m; longint signed a; longint unsigned b[2]; "
+      "initial begin a=1; b[0]=2; end endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("longint    signed      a;"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("longint    unsigned    b[2];"),
+            std::string::npos);
+}
+
+TEST_F(FormattingTest, NotGatePrimitiveIsFormatted) {
+  const auto result =
+      formatResult("module m; wire y,n; not g1 (y,a); not (n,b); endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("not g1(y, a);"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("not (n, b);"), std::string::npos);
+}
+
+TEST_F(FormattingTest, RandsequenceProductionsAreFormatted) {
+  const auto result = formatResult(
+      "function int F(); int x; randsequence(main) "
+      "main:first second; first:{x=1;}; second:{x=x+2;}; "
+      "endsequence return x; endfunction\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("randsequence (main)\n"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("main : first second;"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("first : {x = 1;};"), std::string::npos);
+  EXPECT_NE(result.formatted_text.find("endsequence\n"), std::string::npos);
+}
+
+TEST_F(FormattingTest, GlobalClockingBlocksAreFormatted) {
+  const auto result = formatResult(
+      "module m(input logic clk); "
+      "global clocking @(posedge clk); endclocking "
+      "global clocking ck1 @(negedge clk); input d; "
+      "endclocking endmodule\n");
+  EXPECT_TRUE(result.warnings.empty());
+  EXPECT_NE(result.formatted_text.find("global clocking @(posedge clk);"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("global clocking ck1 @(negedge clk);"),
+            std::string::npos);
+  EXPECT_NE(result.formatted_text.find("endclocking"), std::string::npos);
+}

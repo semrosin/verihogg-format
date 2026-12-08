@@ -685,6 +685,90 @@ TEST_F(TreeUnwrapperTest, AlwaysFFHeaderOnOwnLine) {
   EXPECT_EQ(snap(lines), expected);
 }
 
+TEST_F(TreeUnwrapperTest, ProceduralDelayKeepsNestedBlockBoundaries) {
+  auto result = parseWithDiagnostics(
+      "module m; initial begin\n"
+      "  #1 if (ready) begin\n"
+      "    $display(\"ready\");\n"
+      "  end\n"
+      "  #(2) begin\n"
+      "    done = 1;\n"
+      "  end\n"
+      "end endmodule\n");
+
+  EXPECT_TRUE(result.warnings.empty());
+  const auto lines = snap(result.lines);
+  ASSERT_EQ(lines.size(), 10);
+  EXPECT_EQ(lines.at(2).tokens.front(), N(TK::Hash, "#"));
+  EXPECT_EQ(lines.at(2).tokens.at(2), N(TK::IfKeyword, "if"));
+  EXPECT_EQ(lines.at(2).tokens.back(), N(TK::BeginKeyword, "begin"));
+  EXPECT_EQ(lines.at(4).tokens.front(), N(TK::EndKeyword, "end"));
+  EXPECT_EQ(lines.at(5).tokens.front(), N(TK::Hash, "#"));
+  EXPECT_EQ(lines.at(5).tokens.back(), N(TK::BeginKeyword, "begin"));
+  EXPECT_EQ(lines.at(7).tokens.front(), N(TK::EndKeyword, "end"));
+  EXPECT_EQ(lines.at(8).tokens.front(), N(TK::EndKeyword, "end"));
+  EXPECT_EQ(lines.at(9).tokens.front(), N(TK::EndModuleKeyword, "endmodule"));
+}
+
+TEST_F(TreeUnwrapperTest, ConstraintItemsStayWithinBraceBoundaries) {
+  auto result = parseWithDiagnostics(
+      "class a; rand int x; extern constraint ext; "
+      "constraint c { x == 0; if (x) { x < 5; } } endclass "
+      "constraint a::ext { x == 1; }");
+
+  EXPECT_TRUE(result.warnings.empty());
+  const auto lines = snap(result.lines);
+  ASSERT_EQ(lines.size(), 11);
+  EXPECT_EQ(lines.at(2).tokens.front(), N(TK::ExternKeyword, "extern"));
+  EXPECT_EQ(lines.at(3).tokens.front(), N(TK::ConstraintKeyword, "constraint"));
+  EXPECT_EQ(lines.at(3).tokens.back(), N(TK::OpenBrace, "{"));
+  EXPECT_EQ(lines.at(4).tokens.back(), N(TK::Semicolon, ";"));
+  EXPECT_EQ(lines.at(5).tokens.front(), N(TK::IfKeyword, "if"));
+  EXPECT_EQ(lines.at(5).tokens.back(), N(TK::CloseBrace, "}"));
+  EXPECT_EQ(lines.at(6).tokens.front(), N(TK::CloseBrace, "}"));
+  EXPECT_EQ(lines.at(8).tokens.front(), N(TK::ConstraintKeyword, "constraint"));
+  EXPECT_EQ(lines.at(10).tokens.front(), N(TK::CloseBrace, "}"));
+}
+
+TEST_F(TreeUnwrapperTest, DistributionItemsSplitAtTopLevelCommas) {
+  auto result = parseWithDiagnostics(
+      "class c; constraint d { "
+      "x dist {[1:4] :/ 2, 9 := 3}; "
+      "} endclass");
+
+  EXPECT_TRUE(result.warnings.empty());
+  const auto lines = snap(result.lines);
+  ASSERT_EQ(lines.size(), 8U);
+  EXPECT_EQ(lines.at(2).tokens.at(1), N(TK::DistKeyword, "dist"));
+  EXPECT_EQ(lines.at(2).tokens.back(), N(TK::OpenBrace, "{"));
+  EXPECT_EQ(lines.at(3).tokens.back(), N(TK::Comma, ","));
+  EXPECT_EQ(lines.at(4).tokens.front(), N(TK::IntegerLiteral, "9"));
+  EXPECT_EQ(lines.at(5).tokens.front(), N(TK::CloseBrace, "}"));
+}
+
+TEST_F(TreeUnwrapperTest, RandsequenceProductionsKeepActionBlocksIntact) {
+  auto result = parseWithDiagnostics(
+      "function int F(); randsequence(main) "
+      "main: first second; first: { x = 1; }; "
+      "second: { x = x + 2; }; endsequence "
+      "return x; endfunction");
+
+  EXPECT_TRUE(result.warnings.empty());
+  const auto lines = snap(result.lines);
+  ASSERT_EQ(lines.size(), 8);
+  EXPECT_EQ(lines.at(1).tokens.front(),
+            N(TK::RandSequenceKeyword, "randsequence"));
+  EXPECT_EQ(lines.at(2).tokens.back(), N(TK::Semicolon, ";"));
+  EXPECT_EQ(lines.at(3).tokens.front(), N(TK::Identifier, "first"));
+  EXPECT_EQ(lines.at(3).tokens.back(), N(TK::Semicolon, ";"));
+  EXPECT_EQ(lines.at(4).tokens.front(), N(TK::Identifier, "second"));
+  EXPECT_EQ(lines.at(5).tokens.front(),
+            N(TK::EndSequenceKeyword, "endsequence"));
+  EXPECT_EQ(lines.at(6).tokens.front(), N(TK::ReturnKeyword, "return"));
+  EXPECT_EQ(lines.at(7).tokens.front(),
+            N(TK::EndFunctionKeyword, "endfunction"));
+}
+
 TEST_F(TreeUnwrapperTest, ConditionalAlwaysFFBranchesShareBeginEndBody) {
   auto result = parseWithDiagnostics(
       "module m ();\n"
@@ -1282,7 +1366,7 @@ TEST_F(TreeUnwrapperTest, NestedOpaqueBlocksResumeAfterOuterClose) {
 TEST_F(TreeUnwrapperTest, UnknownBoundaryPreservesToEnclosingClose) {
   auto result = parseWithDiagnostics(
       "class c;\n"
-      "  constraint rule { x inside {[0:3]}; }\n"
+      "  let rule = x inside {[0:3]};\n"
       "  logic should_stay ;\n"
       "endclass\n"
       "module m;\n"

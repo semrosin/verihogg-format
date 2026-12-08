@@ -94,7 +94,7 @@ TEST_F(TokenAnnotatorTest, BalancedExpressionRemainsFormattable) {
 TEST_F(TokenAnnotatorTest, UnhandledTokenBecomesOpaqueWithWarning) {
   auto result = annotateWithDiagnostics(
       "module m;\n"
-      "  assign y  = a inside {1, 2}; // unsupported\n"
+      "  assign y  = a matches b; // unsupported\n"
       "  logic   b ;\n"
       "endmodule\n");
   ASSERT_EQ(result.warnings.size(), 1U);
@@ -104,7 +104,7 @@ TEST_F(TokenAnnotatorTest, UnhandledTokenBecomesOpaqueWithWarning) {
   ASSERT_EQ(result.lines.size(), 5U);
   EXPECT_TRUE(result.lines.at(1).is_opaque);
   EXPECT_EQ(result.lines.at(1).raw_text,
-            "\n  assign y  = a inside {1, 2}; // unsupported\n");
+            "\n  assign y  = a matches b; // unsupported\n");
   EXPECT_FALSE(result.lines.at(2).is_opaque);
   for (const auto& token : result.lines.at(2).tokens) {
     EXPECT_NE(token.type, format::TokenType::kUnknown);
@@ -127,6 +127,30 @@ TEST_F(TokenAnnotatorTest, RecognizedGenericTokensAreNotUnknown) {
       EXPECT_NE(token.type, format::TokenType::kUnknown);
     }
   }
+}
+
+TEST_F(TokenAnnotatorTest, ArrowDistinguishesImplicationAndEventTrigger) {
+  auto result = annotateWithDiagnostics(
+      "module m; event ev; int a, b, c; initial begin "
+      "c = a -> b; -> ev; end endmodule");
+  EXPECT_TRUE(result.warnings.empty());
+
+  size_t implication_count = 0;
+  size_t trigger_count = 0;
+  for (const auto& line : result.lines) {
+    for (const auto& token : line.tokens) {
+      if (token.token.kind != slang::parsing::TokenKind::MinusArrow) {
+        continue;
+      }
+      if (token.type == format::TokenType::kBinaryOperator) {
+        ++implication_count;
+      } else if (token.type == format::TokenType::kGeneric) {
+        ++trigger_count;
+      }
+    }
+  }
+  EXPECT_EQ(implication_count, 1U);
+  EXPECT_EQ(trigger_count, 1U);
 }
 
 TEST_F(TokenAnnotatorTest, InterfaceClassNameIsNotModuleName) {

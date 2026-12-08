@@ -393,6 +393,7 @@ class SVParser {
     BeginEnd,
     Fork,
     Case,
+    RandSequence,
     Opaque,
   };
 
@@ -441,6 +442,9 @@ class SVParser {
       case TK::CaseZKeyword:
         return BlockSpec{.close_kind = TK::EndCaseKeyword,
                          .layout = BlockLayout::Case};
+      case TK::RandSequenceKeyword:
+        return BlockSpec{.close_kind = TK::EndSequenceKeyword,
+                         .layout = BlockLayout::RandSequence};
       case TK::CoverGroupKeyword:
         return BlockSpec{.close_kind = TK::EndGroupKeyword,
                          .layout = BlockLayout::Opaque};
@@ -452,13 +456,13 @@ class SVParser {
                          .layout = BlockLayout::Opaque};
       case TK::ClockingKeyword:
         return BlockSpec{.close_kind = TK::EndClockingKeyword,
-                         .layout = BlockLayout::Opaque};
+                         .layout = BlockLayout::Named};
       case TK::CheckerKeyword:
         return BlockSpec{.close_kind = TK::EndCheckerKeyword,
                          .layout = BlockLayout::Opaque};
       case TK::SpecifyKeyword:
         return BlockSpec{.close_kind = TK::EndSpecifyKeyword,
-                         .layout = BlockLayout::Opaque};
+                         .layout = BlockLayout::Simple};
       case TK::PrimitiveKeyword:
         return BlockSpec{.close_kind = TK::EndPrimitiveKeyword,
                          .layout = BlockLayout::Opaque};
@@ -529,9 +533,9 @@ class SVParser {
     if (block_stack_.empty()) {
       return kind == TK::ModuleKeyword || kind == TK::MacromoduleKeyword ||
              kind == TK::InterfaceKeyword || kind == TK::PackageKeyword ||
-             kind == TK::ProgramKeyword || kind == TK::ImportKeyword ||
-             kind == TK::ExportKeyword || kind == TK::StaticKeyword ||
-             kind == TK::Directive;
+             kind == TK::ProgramKeyword || kind == TK::TimeUnitKeyword ||
+             kind == TK::ImportKeyword || kind == TK::ExportKeyword ||
+             kind == TK::StaticKeyword || kind == TK::Directive;
     }
     switch (kind) {
       case TK::InputKeyword:
@@ -542,16 +546,42 @@ class SVParser {
       case TK::RegKeyword:
       case TK::LogicKeyword:
       case TK::BitKeyword:
+      case TK::VarKeyword:
+      case TK::RealKeyword:
+      case TK::ShortIntKeyword:
+      case TK::LongIntKeyword:
       case TK::IntKeyword:
       case TK::IntegerKeyword:
       case TK::GenVarKeyword:
       case TK::ParameterKeyword:
+      case TK::TimeUnitKeyword:
+      case TK::SpecParamKeyword:
       case TK::LocalParamKeyword:
       case TK::TypedefKeyword:
+      case TK::EnumKeyword:
+      case TK::StructKeyword:
+      case TK::EventKeyword:
+      case TK::ExternKeyword:
+      case TK::DefParamKeyword:
+      case TK::DisableKeyword:
+      case TK::ForceKeyword:
+      case TK::ReleaseKeyword:
+      case TK::WaitKeyword:
+      case TK::SuperKeyword:
       case TK::AssignKeyword:
+      case TK::OrKeyword:
+      case TK::AndKeyword:
+      case TK::XorKeyword:
+      case TK::NotKeyword:
+      case TK::BufKeyword:
+      case TK::StaticKeyword:
+      case TK::AutomaticKeyword:
+      case TK::RandKeyword:
+      case TK::VirtualKeyword:
+      case TK::GlobalKeyword:
+      case TK::PureKeyword:
       case TK::ImportKeyword:
       case TK::ExportKeyword:
-      case TK::StaticKeyword:
       case TK::InterfaceKeyword:
       case TK::AlwaysKeyword:
       case TK::AlwaysCombKeyword:
@@ -564,6 +594,7 @@ class SVParser {
       case TK::CaseKeyword:
       case TK::CaseXKeyword:
       case TK::CaseZKeyword:
+      case TK::UniqueKeyword:
       case TK::ForKeyword:
       case TK::ForeachKeyword:
       case TK::WhileKeyword:
@@ -846,12 +877,22 @@ class SVParser {
     return at(TK::AssertKeyword, offset) && at(TK::PropertyKeyword, offset + 1);
   }
 
+  [[nodiscard]] auto looksLikeImmediateAssertion(size_t offset = 0) const
+      -> bool {
+    return at(TK::AssertKeyword, offset) &&
+           (at(TK::OpenParenthesis, offset + 1) ||
+            (at(TK::FinalKeyword, offset + 1) &&
+             at(TK::OpenParenthesis, offset + 2)) ||
+            (at(TK::Hash, offset + 1) && at(TK::IntegerLiteral, offset + 2) &&
+             at(TK::OpenParenthesis, offset + 3)));
+  }
+
   [[nodiscard]] auto looksLikeSupportedLabeledStatement() const -> bool {
     if (!at(TK::Identifier) || !at(TK::Colon, 1)) {
       return false;
     }
 
-    if (looksLikePropertyAssertion(2)) {
+    if (looksLikePropertyAssertion(2) || looksLikeImmediateAssertion(2)) {
       return true;
     }
 
@@ -1076,6 +1117,17 @@ class SVParser {
       return;
     }
 
+    // Attributes prefix the next statement. Consume the balanced attribute
+    // before dispatching that statement, keeping both on the same logical
+    // line when its header or declaration ends at a semicolon.
+    if (at(TK::OpenParenthesis) && at(TK::Star, 1)) {
+      consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
+      if (!at(TK::EndOfFile)) {
+        parseStatement();
+      }
+      return;
+    }
+
     if (looksLikeSupportedLabeledStatement()) {
       parseLabeledStatement();
       return;
@@ -1085,6 +1137,18 @@ class SVParser {
     // dispatched by TokenKind in the switch below.
     if (looksLikeInstantiation()) {
       parseInstantiation();
+      return;
+    }
+
+    if (at(TK::DefaultKeyword) && at(TK::ClockingKeyword, 1)) {
+      consumeInto(line_);  // default clocking block prefix
+      parseNamedBlock(TK::EndClockingKeyword);
+      return;
+    }
+
+    if (at(TK::GlobalKeyword) && at(TK::ClockingKeyword, 1)) {
+      consumeInto(line_);  // global clocking block prefix
+      parseNamedBlock(TK::EndClockingKeyword);
       return;
     }
 
@@ -1115,6 +1179,9 @@ class SVParser {
         case BlockLayout::Case:
           parseCase(block->close_kind);
           break;
+        case BlockLayout::RandSequence:
+          parseRandSequenceBlock(block->close_kind);
+          break;
         case BlockLayout::Opaque:
           parseOpaqueBlock(block->close_kind);
           break;
@@ -1124,8 +1191,24 @@ class SVParser {
 
     switch (peek().kind) {
       case TK::StaticKeyword:
+      case TK::AutomaticKeyword:
+      case TK::RandKeyword:
+      case TK::UniqueKeyword:
         consumeInto(line_);
         parseStatement();
+        break;
+
+      case TK::VirtualKeyword:
+        if (at(TK::InterfaceKeyword, 1)) {
+          consumeUntilSemi();
+        } else {
+          consumeInto(line_);
+          parseStatement();
+        }
+        break;
+
+      case TK::PureKeyword:
+        consumeUntilSemi();
         break;
 
       case TK::AlwaysKeyword:
@@ -1141,9 +1224,40 @@ class SVParser {
         parseIf();
         break;
 
+      case TK::Hash:
+        // A procedural delay prefixes the following statement. Keep the
+        // prefix on that statement's logical line, including when it starts
+        // a nested if or begin/end block.
+        consumeInto(line_);
+        if (at(TK::OpenParenthesis)) {
+          consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
+        } else if (!at(TK::EndOfFile)) {
+          consumeInto(line_);
+        }
+        if (!at(TK::EndOfFile)) {
+          parseStatement();
+        } else {
+          addLine();
+        }
+        break;
+
       case TK::AssertKeyword:
-        if (looksLikePropertyAssertion()) {
+        if (looksLikePropertyAssertion() || looksLikeImmediateAssertion()) {
           parseAssertionStatement();
+        } else {
+          parseUnsupportedConstruct();
+        }
+        break;
+
+      case TK::ConstraintKeyword:
+        parseConstraintBlock();
+        break;
+
+      case TK::DefaultKeyword:
+        if (!block_stack_.empty() &&
+            block_stack_.back().close_kind == TK::EndClockingKeyword &&
+            (at(TK::InputKeyword, 1) || at(TK::OutputKeyword, 1))) {
+          consumeUntilSemi();
         } else {
           parseUnsupportedConstruct();
         }
@@ -1155,6 +1269,14 @@ class SVParser {
       case TK::RepeatKeyword:
       case TK::ForeverKeyword:
         parseLoop();
+        break;
+
+      case TK::WaitKeyword:
+        if (at(TK::ForkKeyword, 1)) {
+          consumeUntilSemi();
+        } else {
+          parseLoop();
+        }
         break;
 
       // All backtick directives (`ifdef, `define, `include, ...) come through
@@ -1169,6 +1291,11 @@ class SVParser {
         break;
 
       case TK::AssignKeyword:
+      case TK::OrKeyword:
+      case TK::AndKeyword:
+      case TK::XorKeyword:
+      case TK::NotKeyword:
+      case TK::BufKeyword:
       case TK::ImportKeyword:
       case TK::ExportKeyword:
       case TK::InputKeyword:
@@ -1178,6 +1305,18 @@ class SVParser {
       case TK::WireKeyword:
       case TK::RegKeyword:
       case TK::BitKeyword:
+      case TK::VarKeyword:
+      case TK::RealKeyword:
+      case TK::ShortIntKeyword:
+      case TK::LongIntKeyword:
+      case TK::EventKeyword:
+      case TK::ExternKeyword:
+      case TK::DefParamKeyword:
+      case TK::DisableKeyword:
+      case TK::ForceKeyword:
+      case TK::ReleaseKeyword:
+      case TK::SuperKeyword:
+      case TK::ThisKeyword:
       case TK::BreakKeyword:
       case TK::ByteKeyword:
       case TK::GenVarKeyword:
@@ -1186,6 +1325,8 @@ class SVParser {
       case TK::LocalParamKeyword:
       case TK::LogicKeyword:
       case TK::ParameterKeyword:
+      case TK::TimeUnitKeyword:
+      case TK::SpecParamKeyword:
       case TK::ReturnKeyword:
       case TK::StringKeyword:
       case TK::TimeKeyword:
@@ -1194,6 +1335,8 @@ class SVParser {
         break;
 
       case TK::TypedefKeyword:
+      case TK::EnumKeyword:
+      case TK::StructKeyword:
         parseTypedef();
         break;
 
@@ -1220,7 +1363,12 @@ class SVParser {
 
   auto parseAssertionStatement() -> void {
     consumeInto(line_);  // assert
-    consumeInto(line_);  // property
+    if (at(TK::PropertyKeyword) || at(TK::FinalKeyword)) {
+      consumeInto(line_);
+    } else if (at(TK::Hash)) {
+      consumeInto(line_);  // deferred immediate assertion delay
+      consumeInto(line_);
+    }
     consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
 
     if (at(TK::Semicolon)) {
@@ -1246,6 +1394,119 @@ class SVParser {
         return;
       }
       parseStatement();
+    }
+  }
+
+  // A production ends at a top-level semicolon. Action blocks use braces and
+  // may contain their own statements, so keep each action intact on its
+  // production line instead of parsing those statements here.
+  auto parseRandSequenceBlock(TK closeKw) -> void {
+    consumeInto(line_);  // randsequence
+    consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
+    addLine();
+    ++indent_level_;
+    while (!at(closeKw) && !at(TK::EndOfFile)) {
+      if (at(TK::OpenBrace)) {
+        consumeBalancedInto(TK::OpenBrace, TK::CloseBrace, line_);
+      } else if (at(TK::Semicolon)) {
+        consumeInto(line_);
+        addLine();
+      } else {
+        consumeInto(line_);
+      }
+    }
+    addLine();
+    --indent_level_;
+    if (at(closeKw)) {
+      consumeInto(line_);
+      addLine();
+    }
+  }
+
+  auto parseConstraintDistribution() -> void {
+    consumeInto(line_);  // dist
+    consumeInto(line_);  // {
+    addLine();
+    ++indent_level_;
+    int paren = 0;
+    int bracket = 0;
+    int brace = 0;
+    while (!at(TK::EndOfFile)) {
+      if (at(TK::CloseBrace) && paren == 0 && bracket == 0 && brace == 0) {
+        break;
+      }
+      if (at(TK::Comma) && paren == 0 && bracket == 0 && brace == 0) {
+        consumeInto(line_);
+        addLine();
+        continue;
+      }
+      if (at(TK::OpenParenthesis)) {
+        ++paren;
+      } else if (at(TK::CloseParenthesis)) {
+        --paren;
+      } else if (at(TK::OpenBracket)) {
+        ++bracket;
+      } else if (at(TK::CloseBracket)) {
+        --bracket;
+      } else if (at(TK::OpenBrace) || at(TK::ApostropheOpenBrace)) {
+        ++brace;
+      } else if (at(TK::CloseBrace)) {
+        --brace;
+      }
+      consumeInto(line_);
+    }
+    addLine();
+    --indent_level_;
+    if (at(TK::CloseBrace)) {
+      consumeInto(line_);
+    }
+    if (at(TK::Semicolon)) {
+      consumeInto(line_);
+    }
+    addLine();
+  }
+
+  // Constraint bodies have a brace boundary and semicolon-delimited items.
+  auto parseConstraintBlock() -> void {
+    consumeInto(line_);  // constraint
+    while (!at(TK::OpenBrace) && !at(TK::Semicolon) &&
+           !at(TK::EndClassKeyword) && !at(TK::EndOfFile)) {
+      consumeInto(line_);
+    }
+    if (at(TK::Semicolon)) {
+      consumeInto(line_);  // extern constraint declaration
+      addLine();
+      return;
+    }
+    if (!at(TK::OpenBrace)) {
+      addLine();
+      return;
+    }
+
+    consumeInto(line_);
+    addLine();
+    ++indent_level_;
+    while (!at(TK::CloseBrace) && !at(TK::EndClassKeyword) &&
+           !at(TK::EndOfFile)) {
+      if (at(TK::DistKeyword) && at(TK::OpenBrace, 1)) {
+        parseConstraintDistribution();
+      } else if (at(TK::OpenBrace)) {
+        consumeBalancedInto(TK::OpenBrace, TK::CloseBrace, line_);
+      } else if (at(TK::Semicolon)) {
+        consumeInto(line_);
+        addLine();
+      } else {
+        consumeInto(line_);
+      }
+    }
+    addLine();
+    --indent_level_;
+    if (at(TK::CloseBrace)) {
+      consumeInto(line_);
+      if (at(TK::Semicolon)) {
+        consumeInto(line_);
+      }
+      addLine();
     }
   }
 
@@ -1592,7 +1853,11 @@ class SVParser {
     // optional @(sensitivity list)
     if (at(TK::At)) {
       consumeInto(line_);
-      consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
+      if (at(TK::Star)) {
+        consumeInto(line_);  // @* is a complete implicit sensitivity list.
+      } else {
+        consumeBalancedInto(TK::OpenParenthesis, TK::CloseParenthesis, line_);
+      }
     }
     addLine();
 
