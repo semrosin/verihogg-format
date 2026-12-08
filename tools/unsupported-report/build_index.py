@@ -190,6 +190,24 @@ def href_for(page: ProjectPage, output: Path) -> str:
     return quote(Path(relative).as_posix(), safe="/")
 
 
+def project_list(pages: list[ProjectPage], output: Path, css_class: str) -> str:
+    if not pages:
+        return '<p class="muted">No project pages found.</p>'
+    links = "".join(
+        f'<li><a href="{html.escape(href_for(page, output))}">'
+        f"{html.escape(page.name)}</a></li>"
+        for page in pages
+    )
+    return f'<ul class="{css_class}">{links}</ul>'
+
+
+def scanned_projects(pages: list[ProjectPage], output: Path, heading: str) -> str:
+    return (
+        f'<section><{heading}>Projects scanned ({len(pages)})</{heading}>'
+        f'{project_list(pages, output, "project-list")}</section>'
+    )
+
+
 def render_html(
     pages: list[ProjectPage],
     aggregates: dict[tuple[str, str], Aggregate],
@@ -199,17 +217,6 @@ def render_html(
 ) -> str:
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     hrefs = {page.name: href_for(page, output) for page in pages}
-
-    if pages:
-        links = "".join(
-            f'<li><a href="{html.escape(hrefs[page.name])}">'
-            f"{html.escape(page.name)}</a></li>"
-            for page in pages
-        )
-        list_class = "project-list" if site else "projects"
-        projects = f'<ul class="{list_class}">{links}</ul>'
-    else:
-        projects = '<p class="muted">No project pages found.</p>'
 
     if site and not pages:
         return document(
@@ -257,7 +264,7 @@ def render_html(
         return document(
             "Unsupported constructs in projects",
             f'<p class="meta">Generated {generated}</p>'
-            f'<section><h3>Projects scanned ({len(pages)})</h3>{projects}</section>'
+            f'{scanned_projects(pages, output, "h3")}'
             '<section><h3>Constructs</h3>'
             '<p class="lead">Occurrences across the projects listed above.</p>'
             f'<div class="table-scroll" tabindex="0" role="region" aria-label="Constructs table">{table}</div>'
@@ -277,7 +284,7 @@ def render_html(
         f"{len(pages)} projects · generated {generated}</p>"
         "</header>\n<main>\n"
         "<section><h3>Projects</h3>"
-        f"{projects}</section>\n"
+        f'{project_list(pages, output, "projects")}</section>\n'
         "<section><h3>Constructs</h3>"
         '<p class="lead">Aggregated by construct and error type. '
         "Counts are occurrences across all projects.</p>"
@@ -287,7 +294,7 @@ def render_html(
     )
 
 
-def build_index(projects_dir: Path, output: Path, *, site: bool) -> None:
+def build_index(projects_dir: Path, output: Path, *, site: bool) -> list[ProjectPage]:
     projects_dir = projects_dir.expanduser().resolve()
     if not projects_dir.is_dir():
         die(f"Projects directory does not exist: {projects_dir}")
@@ -304,6 +311,7 @@ def build_index(projects_dir: Path, output: Path, *, site: bool) -> None:
         f"Index: {output} ({len(pages)} projects, {len(aggregates)} constructs)",
         file=sys.stderr,
     )
+    return pages
 
 
 def assemble_site(site: Path, artifacts: Path) -> None:
@@ -326,7 +334,18 @@ def assemble_site(site: Path, artifacts: Path) -> None:
     for page in artifacts.glob("unsupported-*.html"):
         shutil.copyfile(page, details / page.name)
 
-    build_index(details, index, site=True)
+    full_report = site / "unsupported.html"
+    report = pages[full_report]
+    stats_start = 'aria-label="Test statistics">'
+    before, start, stats = report.partition(stats_start)
+    summary, end, after = stats.partition("</section>")
+    if not start or not end:
+        die(f"Expected a test statistics section in {full_report}")
+    project_pages = build_index(details, index, site=True)
+    pages[full_report] = before + start + summary + end + "\n" + scanned_projects(
+        project_pages, full_report, "h2"
+    ) + after
+
     for path, page in pages.items():
         path.write_text(page, encoding="utf-8")
 

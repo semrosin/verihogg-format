@@ -50,8 +50,8 @@ def generate_construct_reports(root, generators, formatter, snapshot):
 
 
 def add_report_metadata(page, config):
-    if '</body>' not in page:
-        raise SystemExit('Cannot add report links: missing </body>')
+    if not all(tag in page for tag in ('<head>', '<body>', '</body>')):
+        raise SystemExit('Cannot add navigation to the sv-tests report')
     repository = html.escape(os.environ['FORMATTER_REPOSITORY'], quote=True)
     sha = html.escape(os.environ['FORMATTER_SHA'], quote=True)
     sv_tests_sha = html.escape(config['sv_tests'])
@@ -64,7 +64,14 @@ def add_report_metadata(page, config):
         f'sv-tests {sv_tests_sha} · {slang_version} · {generated}'
         '</p>\n'
     )
-    return page.replace('</body>', links + '</body>', 1)
+    header = (
+        '<header class="report-header"><p class="report-brand">'
+        '<a class="report-back" href="index.html" aria-label="Back to reports">←</a>'
+        '<a href="index.html">verihogg <span>/ reports</span></a></p></header>\n'
+    )
+    return (page.replace('<head>', '<head>\n<link rel="stylesheet" href="sv-tests-reports.css">', 1)
+            .replace('<body>', '<body>\n' + header, 1)
+            .replace('</body>', links + '</body>', 1))
 
 
 def main():
@@ -92,11 +99,17 @@ def main():
     report_page = add_report_metadata(index.read_text(encoding='utf-8'), config)
     updated_reports = {}
     stylesheet_link = f'<link rel="stylesheet" href="{stylesheet.name}">\n'
-    for path in (root / 'constructs.html', root / 'unsupported.html'):
+    for name, parent, label in (
+        ('constructs.html', 'unsupported.html', 'Back to full report'),
+        ('unsupported.html', 'history.html', 'Back to support history'),
+    ):
+        path = root / name
         head, style, rest = path.read_text(encoding='utf-8').partition('<style>')
-        if not style:
-            parser.error(f'Missing inline stylesheet in {path}')
-        updated_reports[path] = head + stylesheet_link + style + rest
+        brand = '<p class="report-brand">'
+        if not style or rest.count(brand) != 1:
+            parser.error(f'Missing report styles or header in {path}')
+        back = f'<a class="report-back" href="{parent}" aria-label="{label}">←</a>'
+        updated_reports[path] = head + stylesheet_link + style + rest.replace(brand, brand + back, 1)
 
     table.write_text(report_page, encoding='utf-8')
     shutil.copyfile(template, index)

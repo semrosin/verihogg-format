@@ -23,13 +23,26 @@
     .latest-results {
       display: flex;
       flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: 1rem;
-      row-gap: .125rem;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem 1rem;
+      padding: .75rem 0;
+      border-block: 1px solid var(--line);
+      margin-bottom: 1rem;
     }
-    .latest-results h3, .latest-results p { margin: 0; font-size: 1rem; }
-    .latest-results p { color: var(--muted); }
-    .latest-results a { white-space: nowrap; }
+    .latest-results p { margin: 0; font-weight: 600; }
+    .latest-results a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: .375rem .875rem;
+      border-radius: 6px;
+      background: var(--ink);
+      color: #fff;
+      font-weight: 650;
+      text-decoration: none;
+    }
+    .latest-results a:hover { background: var(--muted); }
     .timeline {
       --branch-ink: #8791a5;
       --branch-axis: .4375rem;
@@ -67,13 +80,6 @@
       border-radius: 50%;
       background: var(--node-fill);
     }
-    .timeline > .history-latest {
-      --entry-start: 0rem;
-      --node-size: .875rem;
-      --node-ink: var(--blue);
-      --node-fill: var(--blue);
-      padding-bottom: 1.125rem;
-    }
     .timeline > .history-entry { padding-bottom: 1.125rem; }
     .history-entry:has(.support-change) {
       --node-size: .875rem;
@@ -91,19 +97,25 @@
       gap: .5rem 1rem;
       margin-top: .5rem;
     }
-    .history-metrics-note { margin: .25rem 0 0; color: var(--muted); font-size: .875rem; }
+    .history-metrics-note { margin: 0 0 .75rem; color: var(--muted); font-size: .875rem; }
     .report-deltas {
-      display: flex;
-      flex-wrap: wrap;
-      gap: .25rem 1rem;
-      margin: 0;
-      padding: .375rem 0 .375rem .75rem;
-      border-inline-start: 1px solid var(--line);
-      color: var(--muted);
+      max-width: 100%;
+      border-collapse: collapse;
       font-size: .875rem;
+      font-variant-numeric: tabular-nums;
     }
-    .report-deltas div { display: flex; align-items: baseline; gap: .375rem; }
-    .report-deltas dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .report-deltas th, .report-deltas td {
+      padding: .25rem clamp(.25rem, 1vw, .75rem);
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+    }
+    .report-deltas th:first-child { text-align: left; }
+    .report-deltas thead { color: var(--muted); background: var(--panel-2); }
+    .report-deltas tbody th { font-weight: 500; }
+    .report-deltas td { white-space: nowrap; }
+    @media (max-width: 36rem) {
+      .report-deltas { order: -1; width: 100%; }
+    }
     .support-change {
       --change-ink: var(--added-ink);
       --change-paper: var(--added-paper);
@@ -152,7 +164,7 @@
 </head>
 <body>
   <header class="report-header">
-    <p class="report-brand"><a href="index.html">verihogg <span>/ reports</span></a></p>
+    <p class="report-brand"><a class="report-back" href="index.html" aria-label="Back to reports">←</a><a href="index.html">verihogg <span>/ reports</span></a></p>
     <h2>Construct support history</h2>
   </header>
   <main class="history-content">

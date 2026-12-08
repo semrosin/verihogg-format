@@ -6,6 +6,8 @@ from html import escape
 def document(title: str, inner: str, *, detail: bool = False) -> str:
     root = "../../" if detail else "../"
     projects = "../index.html" if detail else "index.html"
+    back = projects if detail else "../unsupported.html"
+    back_label = "Back to project reports" if detail else "Back to full report"
     current = "location" if detail else "page"
     heading = escape(title)
     return (
@@ -14,7 +16,9 @@ def document(title: str, inner: str, *, detail: bool = False) -> str:
         f"<title>{heading} | VerihoggFormat reports</title>\n"
         f'<link rel="stylesheet" href="{root}sv-tests-reports.css">\n'
         '</head>\n<body>\n<header class="report-header">\n'
-        f'<p class="report-brand"><a href="{root}index.html">verihogg <span>/ reports</span></a></p>\n'
+        '<p class="report-brand">'
+        f'<a class="report-back" href="{back}" aria-label="{back_label}">←</a>'
+        f'<a href="{root}index.html">verihogg <span>/ reports</span></a></p>\n'
         f"<h2>{heading}</h2>\n"
         '<nav class="report-nav" aria-label="Construct reports">'
         f'<a href="{root}unsupported.html">Full report</a>'
