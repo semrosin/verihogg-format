@@ -7,7 +7,7 @@ from collections import defaultdict
 from itertools import groupby
 from pathlib import Path
 
-from history import REPORT_METRICS, commit_distance, load_history, read_history, read_json, record
+from history import REPORT_METRICS, commit_distance, load_history, read_history, read_json, record, snapshot_path
 
 
 def timeline(history):
@@ -59,9 +59,9 @@ def render_history(archive, repository, current):
     count = len(current["constructs"])
     noun = "construct" if count == 1 else "constructs"
     latest = (
-        '<section class="latest-results"><h3>Latest results</h3>'
-        f'<p>{count} unsupported {noun}. '
-        '<a href="unsupported.html">View full report</a></p></section>'
+        '<section class="latest-results" aria-label="Latest results">'
+        f'<p>{count} unsupported {noun} in the latest run</p>'
+        '<a href="unsupported.html">View full report</a></section>'
     )
     if any(any(run.get("report_deltas", {}).values()) for run in runs):
         latest += (
@@ -93,7 +93,7 @@ def render_history(archive, repository, current):
 
         for run in group:
             changes = render_changes(run)
-            metrics = render_metrics(run)
+            metrics = render_metrics(archive, run)
             if run["baseline"]:
                 message = ("Test configuration changed. Tracking starts again here."
                            if run["base_sha"] else "First recorded run.")
@@ -107,22 +107,34 @@ def render_history(archive, repository, current):
                 f'<div class="entry-results">{support}{metrics}</div></li>'
             )
     if entries:
-        entries.insert(0, f'<li class="history-latest">{latest}</li>')
-        return '<ol class="timeline" role="list">' + "\n".join(entries) + "</ol>"
+        return latest + '<ol class="timeline" role="list">' + "\n".join(entries) + "</ol>"
     return latest + '<p class="history-empty">History will appear after the first recorded run on main.</p>'
 
 
-def render_metrics(run):
+def render_metrics(archive, run):
     changes = run.get("report_deltas", {})
-    items = []
+    if not any(changes.values()):
+        return ""
+    path = snapshot_path(archive, run)
+    metrics = read_json(path).get("report_metrics", {}) if path.is_file() else {}
+    rows = []
     for name, label in REPORT_METRICS.items():
         delta = changes.get(name, 0)
         if delta:
             number = f"{delta:+,}".replace("-", "−")
-            items.append(f"<div><dt>{label}</dt><dd>{number}</dd></div>")
-    if not items:
-        return ""
-    return '<dl class="report-deltas" aria-label="Report count changes">' + "".join(items) + "</dl>"
+            after = metrics.get(name)
+            before_text = f"{after - delta:,}" if after is not None else "—"
+            after_text = f"{after:,}" if after is not None else "—"
+            rows.append(
+                f'<tr><th scope="row">{label}</th><td>{before_text}</td>'
+                f'<td>{after_text}</td><td>{number}</td></tr>'
+            )
+    return (
+        '<table class="report-deltas" aria-label="Report count changes">'
+        '<thead><tr><th scope="col">Metric</th><th scope="col">Before</th>'
+        '<th scope="col">After</th><th scope="col">Change</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table>'
+    )
 
 
 def render_changes(run):
