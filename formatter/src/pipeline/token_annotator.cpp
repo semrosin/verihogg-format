@@ -596,18 +596,18 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::NotKeyword:
       case TK::ForceKeyword:
       case TK::ReleaseKeyword:
-      case TK::StaticKeyword:
       case TK::AutomaticKeyword:
       case TK::VirtualKeyword:
       case TK::PureKeyword:
       case TK::ConstraintKeyword:
       case TK::ExtendsKeyword:
       case TK::ReturnKeyword:
-      case TK::ImplementsKeyword:
-      case TK::NewKeyword:
       case TK::RandKeyword:
       case TK::DistKeyword:
       case TK::SoftKeyword:
+      case TK::StaticKeyword:
+      case TK::ImplementsKeyword:
+      case TK::NewKeyword:
         ft.type = TokenType::kGeneric;
         continue;
 
@@ -617,9 +617,6 @@ auto TokenAnnotator::determineTokenTypes(
         continue;
 
       case TK::OrMinusArrow:  // |->
-        ft.type = TokenType::kBinaryOperator;
-        continue;
-
       case TK::ColonEquals:
       case TK::ColonSlash:
         ft.type = TokenType::kBinaryOperator;
@@ -654,15 +651,13 @@ auto TokenAnnotator::determineTokenTypes(
         ft.type = TokenType::kIntegerBase;
         continue;
 
-      // `or` is also an event separator and a gate primitive keyword.
+      // `and`/`or`/`xor` are array reduction methods when they follow a dot
+      // (e.g. `b.and`); elsewhere they are gate primitives / event separators.
       case TK::OrKeyword:
-        ft.type = TokenType::kGeneric;
-        continue;
-
-      // These are also array reduction methods after a dot (e.g. `b.and`).
       case TK::AndKeyword:
       case TK::XorKeyword:
-        ft.type = TokenType::kGeneric;
+        ft.type = (prev_kind == TK::Dot) ? TokenType::kArrayReductionMethod
+                                         : TokenType::kGeneric;
         continue;
 
       default:
@@ -798,6 +793,7 @@ auto implSpacesRequired(TokenPair p) -> size_t {
   if (right.token.kind == TK::OpenBracket &&
       (left.token.kind == TK::Identifier ||
        left.token.kind == TK::SystemIdentifier ||
+       left.token.kind == TK::NewKeyword ||
        left.token.kind == TK::CloseBracket ||
        left.token.kind == TK::CloseParenthesis)) {
     return 0;
@@ -807,6 +803,10 @@ auto implSpacesRequired(TokenPair p) -> size_t {
       (left.type == TokenType::kModuleName ||
        left.type == TokenType::kInstanceName)) {
     return 1;
+  }
+  if (right.token.kind == TK::OpenParenthesis &&
+      left.type == TokenType::kArrayReductionMethod) {
+    return 0;
   }
   if (right.token.kind == TK::OpenParenthesis &&
       (left.token.kind == TK::Identifier ||

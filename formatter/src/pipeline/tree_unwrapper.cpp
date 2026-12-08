@@ -533,10 +533,9 @@ class SVParser {
     if (block_stack_.empty()) {
       return kind == TK::ModuleKeyword || kind == TK::MacromoduleKeyword ||
              kind == TK::InterfaceKeyword || kind == TK::PackageKeyword ||
-             kind == TK::ProgramKeyword || kind == TK::ImportKeyword ||
-             kind == TK::ExportKeyword || kind == TK::StaticKeyword ||
-             kind == TK::TimeUnitKeyword ||
-             kind == TK::Directive;
+             kind == TK::ProgramKeyword || kind == TK::TimeUnitKeyword ||
+             kind == TK::ImportKeyword || kind == TK::ExportKeyword ||
+             kind == TK::StaticKeyword || kind == TK::Directive;
     }
     switch (kind) {
       case TK::InputKeyword:
@@ -570,20 +569,20 @@ class SVParser {
       case TK::WaitKeyword:
       case TK::SuperKeyword:
       case TK::AssignKeyword:
-      case TK::ImportKeyword:
-      case TK::ExportKeyword:
+      case TK::OrKeyword:
       case TK::AndKeyword:
       case TK::XorKeyword:
       case TK::NotKeyword:
       case TK::BufKeyword:
       case TK::StaticKeyword:
-      case TK::InterfaceKeyword:
-      case TK::OrKeyword:
       case TK::AutomaticKeyword:
       case TK::RandKeyword:
       case TK::VirtualKeyword:
       case TK::GlobalKeyword:
       case TK::PureKeyword:
+      case TK::ImportKeyword:
+      case TK::ExportKeyword:
+      case TK::InterfaceKeyword:
       case TK::AlwaysKeyword:
       case TK::AlwaysCombKeyword:
       case TK::AlwaysFFKeyword:
@@ -1141,13 +1140,6 @@ class SVParser {
       return;
     }
 
-    // `interface class` is a class-like block closed by `endclass`, not by
-    // `endinterface`, so it must not be dispatched through the interface spec.
-    if (at(TK::InterfaceKeyword) && at(TK::ClassKeyword, 1)) {
-      parseNamedBlock(TK::EndClassKeyword);
-      return;
-    }
-
     if (at(TK::DefaultKeyword) && at(TK::ClockingKeyword, 1)) {
       consumeInto(line_);  // default clocking block prefix
       parseNamedBlock(TK::EndClockingKeyword);
@@ -1157,6 +1149,13 @@ class SVParser {
     if (at(TK::GlobalKeyword) && at(TK::ClockingKeyword, 1)) {
       consumeInto(line_);  // global clocking block prefix
       parseNamedBlock(TK::EndClockingKeyword);
+      return;
+    }
+
+    // `interface class` is a class-like block closed by `endclass`, not by
+    // `endinterface`, so it must not be dispatched through the interface spec.
+    if (at(TK::InterfaceKeyword) && at(TK::ClassKeyword, 1)) {
+      parseNamedBlock(TK::EndClassKeyword);
       return;
     }
 
@@ -1292,13 +1291,13 @@ class SVParser {
         break;
 
       case TK::AssignKeyword:
-      case TK::ImportKeyword:
-      case TK::ExportKeyword:
       case TK::OrKeyword:
       case TK::AndKeyword:
       case TK::XorKeyword:
       case TK::NotKeyword:
       case TK::BufKeyword:
+      case TK::ImportKeyword:
+      case TK::ExportKeyword:
       case TK::InputKeyword:
       case TK::OutputKeyword:
       case TK::InOutKeyword:
@@ -1364,10 +1363,8 @@ class SVParser {
 
   auto parseAssertionStatement() -> void {
     consumeInto(line_);  // assert
-    if (at(TK::PropertyKeyword)) {
+    if (at(TK::PropertyKeyword) || at(TK::FinalKeyword)) {
       consumeInto(line_);
-    } else if (at(TK::FinalKeyword)) {
-      consumeInto(line_);  // deferred immediate assertion final action
     } else if (at(TK::Hash)) {
       consumeInto(line_);  // deferred immediate assertion delay
       consumeInto(line_);
@@ -1443,24 +1440,29 @@ class SVParser {
         addLine();
         continue;
       }
-      if (at(TK::OpenParenthesis))
+      if (at(TK::OpenParenthesis)) {
         ++paren;
-      else if (at(TK::CloseParenthesis))
+      } else if (at(TK::CloseParenthesis)) {
         --paren;
-      else if (at(TK::OpenBracket))
+      } else if (at(TK::OpenBracket)) {
         ++bracket;
-      else if (at(TK::CloseBracket))
+      } else if (at(TK::CloseBracket)) {
         --bracket;
-      else if (at(TK::OpenBrace) || at(TK::ApostropheOpenBrace))
+      } else if (at(TK::OpenBrace) || at(TK::ApostropheOpenBrace)) {
         ++brace;
-      else if (at(TK::CloseBrace))
+      } else if (at(TK::CloseBrace)) {
         --brace;
+      }
       consumeInto(line_);
     }
     addLine();
     --indent_level_;
-    if (at(TK::CloseBrace)) consumeInto(line_);
-    if (at(TK::Semicolon)) consumeInto(line_);
+    if (at(TK::CloseBrace)) {
+      consumeInto(line_);
+    }
+    if (at(TK::Semicolon)) {
+      consumeInto(line_);
+    }
     addLine();
   }
 
