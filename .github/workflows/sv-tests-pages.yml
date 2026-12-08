@@ -9,7 +9,7 @@ permissions:
 
 env:
   FORMATTER_REPOSITORY: semrosin/verihogg-format
-  FORMATTER_SHA: f029c197e13cf298abab641de506e01841ee4589
+  FORMATTER_SHA: c99f18d64a1e4947d5a9c14bf0f0eec3d7377335
 
 concurrency:
   group: sv-tests-pages
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout formatter with PRs #35 and #53
+      - name: Checkout upstream main with PR #53
         uses: actions/checkout@v6
         with:
           repository: ${{ env.FORMATTER_REPOSITORY }}
