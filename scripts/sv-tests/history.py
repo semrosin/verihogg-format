@@ -70,10 +70,19 @@ def compare(before, after):
             if name not in new["constructs"] and verified.issuperset(witnesses)
         )
 
-    return (
-        resolved(before, after, after.get("verified", after["passed"])),
-        resolved(after, before, before["passed"]),
-    )
+    added = set(resolved(before, after, after.get("verified", after["passed"])))
+    lost = set(resolved(after, before, before["passed"]))
+    old_probes = before.get("construct_probes")
+    new_probes = after.get("construct_probes")
+    if old_probes and new_probes and old_probes["suite"] == new_probes["suite"]:
+        old_results = old_probes["results"]
+        new_results = new_probes["results"]
+        for name in old_results.keys() & new_results.keys():
+            if new_results[name] and not old_results[name]:
+                added.add(name)
+            if old_results[name] and not new_results[name]:
+                lost.add(name)
+    return sorted(added), sorted(lost)
 
 
 def snapshot_path(archive, run):
@@ -100,10 +109,6 @@ def read_history(archive):
 def run_entry(current, previous, distance):
     comparable = previous is not None and previous["config_id"] == current["config_id"]
     added, lost = compare(previous, current) if comparable else ([], [])
-    # Release notes can identify new syntax that has no diagnostic witness.
-    documented = current.get("documented_support", {})
-    aliases = {alias for names in documented.values() for alias in names}
-    added = sorted((set(added) - aliases) | documented.keys())
     entry = {
         **{key: current[key] for key in ("sha", "date", "subject", "config_id")},
         "base_sha": previous["sha"] if previous else None,
@@ -120,7 +125,7 @@ def run_entry(current, previous, distance):
             }
         before = set(previous["constructs"])
         after = set(current["constructs"])
-        entry["diagnostics_removed"] = sorted(before - after - set(added) - aliases)
+        entry["diagnostics_removed"] = sorted(before - after - set(added))
         entry["diagnostics_added"] = sorted(after - before - set(lost))
     return entry
 
