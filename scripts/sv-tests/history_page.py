@@ -127,12 +127,13 @@ def render_metrics(archive, run):
             after_text = f"{after:,}" if after is not None else "—"
             rows.append(
                 f'<tr><th scope="row">{label}</th><td>{before_text}</td>'
-                f'<td>{after_text}</td><td>{number}</td></tr>'
+                f'<td><div class="metric-after"><span>{after_text}</span>'
+                f'<span class="metric-delta">({number})</span></div></td></tr>'
             )
     return (
         '<table class="report-deltas" aria-label="Report count changes">'
         '<thead><tr><th scope="col">Metric</th><th scope="col">Before</th>'
-        '<th scope="col">After</th><th scope="col">Change</th></tr></thead>'
+        '<th scope="col">After</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table>'
     )
 
