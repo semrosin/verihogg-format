@@ -27,16 +27,27 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: Aria
 }
 .report-brand a { color: inherit; text-decoration: none; }
 .report-brand span { color: var(--blue); }
-.report-brand .report-back {
-  display: inline-flex;
-  justify-content: flex-start;
+.report-brand:has(> .report-back) {
+  display: flex;
   align-items: center;
+  gap: .25rem;
+}
+.report-brand .report-back {
+  display: grid;
+  flex: none;
+  place-items: center start;
   min-width: 44px;
   min-height: 44px;
-  margin-block: -.25em;
-  color: #62656b;
-  font: 500 clamp(1.75rem, 3.2vw, 2.5rem)/1 system-ui, sans-serif;
-  vertical-align: middle;
+  padding-inline-start: .375rem;
+  color: #87898e;
+}
+.report-back::before {
+  content: "";
+  width: clamp(1.25rem, 2vw, 1.5rem);
+  aspect-ratio: 1;
+  border: solid currentColor;
+  border-width: 0 0 3px 3px;
+  transform: rotate(45deg);
 }
 .report-brand .report-back:hover { color: var(--ink); }
 .report-header h1 {
