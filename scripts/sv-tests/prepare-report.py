@@ -66,7 +66,7 @@ def add_report_metadata(page, config):
     )
     header = (
         '<header class="report-header"><p class="report-brand">'
-        '<a class="report-back" href="index.html" aria-label="Back to reports">←</a>'
+        '<a class="report-back" href="index.html" aria-label="Back to reports"></a>'
         '<a href="index.html">verihogg <span>/ reports</span></a></p></header>\n'
     )
     return (page.replace('<head>', '<head>\n<link rel="stylesheet" href="sv-tests-reports.css">', 1)
@@ -108,7 +108,7 @@ def main():
         brand = '<p class="report-brand">'
         if not style or rest.count(brand) != 1:
             parser.error(f'Missing report styles or header in {path}')
-        back = f'<a class="report-back" href="{parent}" aria-label="{label}">←</a>'
+        back = f'<a class="report-back" href="{parent}" aria-label="{label}"></a>'
         updated_reports[path] = head + stylesheet_link + style + rest.replace(brand, brand + back, 1)
 
     table.write_text(report_page, encoding='utf-8')

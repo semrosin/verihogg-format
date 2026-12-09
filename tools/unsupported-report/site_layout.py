@@ -17,7 +17,7 @@ def document(title: str, inner: str, *, detail: bool = False) -> str:
         f'<link rel="stylesheet" href="{root}sv-tests-reports.css">\n'
         '</head>\n<body>\n<header class="report-header">\n'
         '<p class="report-brand">'
-        f'<a class="report-back" href="{back}" aria-label="{back_label}">←</a>'
+        f'<a class="report-back" href="{back}" aria-label="{back_label}"></a>'
         f'<a href="{root}index.html">verihogg <span>/ reports</span></a></p>\n'
         f"<h2>{heading}</h2>\n"
         '<nav class="report-nav" aria-label="Construct reports">'
