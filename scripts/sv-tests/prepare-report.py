@@ -15,17 +15,7 @@ from construct_probes import measure_constructs
 from history import make_snapshot, write_json
 
 
-def generate_construct_reports(root, generators, formatter, snapshot):
-    sys.path.insert(0, str(generators))
-    from sv_tests_unsupported_report import load_tests
-    from sv_tests_warning_constructs import render_page
-
-    unsupported = generators / 'sv_tests_unsupported_report.py'
-    subprocess.run([sys.executable, str(unsupported), '--report', str(root)], check=True)
-    tests = load_tests(root)
-    if not tests:
-        raise SystemExit('No VerihoggFormat tests in report')
-
+def write_snapshot(tests, unsupported, formatter, snapshot):
     sha = os.environ['FORMATTER_SHA']
     subject, date = subprocess.check_output(
         ['git', '-C', formatter, 'show', '-s', '--format=%s%n%cI', sha], text=True
@@ -38,8 +28,10 @@ def generate_construct_reports(root, generators, formatter, snapshot):
     current = make_snapshot(tests, sha, subject, date, config)
     current['construct_probes'] = measure_constructs()
     write_json(snapshot, current)
+    return config
 
-    output = root / 'constructs.html'
+
+def generate_compact_report(root, generators, tests, render_page):
     if any(test.status == 'warning' for test in tests):
         subprocess.run(
             [sys.executable, str(generators / 'sv_tests_warning_constructs.py'),
@@ -47,8 +39,24 @@ def generate_construct_reports(root, generators, formatter, snapshot):
             check=True,
         )
     else:
+        output = root / 'constructs.html'
         output.write_text(render_page({}, root, output), encoding='utf-8')
         print('Report: no warning constructs')
+
+
+def generate_construct_reports(root, generators, formatter, snapshot):
+    sys.path.insert(0, str(generators))
+    from sv_tests_unsupported_report import load_tests
+    from sv_tests_warning_constructs import render_page
+
+    unsupported = generators / 'sv_tests_unsupported_report.py'
+    subprocess.run([sys.executable, str(unsupported), '--report', str(root)], check=True)
+    tests = load_tests(root)
+    if not tests:
+        raise SystemExit('No VerihoggFormat tests in report')
+
+    config = write_snapshot(tests, unsupported, formatter, snapshot)
+    generate_compact_report(root, generators, tests, render_page)
     return config
 
 
