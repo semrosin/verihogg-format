@@ -76,20 +76,23 @@ with tempfile.TemporaryDirectory() as directory:
 PY
 make info
 
+run_generator() {
+  make "generate-$1"
+  make
+}
+
 # Match the sv-tests CI order; fusesoc and black-parrot use more resources.
 generators=$(make list-generators)
 for generator in $generators; do
   case "$generator" in
     fusesoc|black-parrot) continue ;;
   esac
-  make "generate-$generator"
-  make
+  run_generator "$generator"
 done
 for generator in $generators; do
   case "$generator" in
     fusesoc|black-parrot)
-      make "generate-$generator"
-      make
+      run_generator "$generator"
       ;;
   esac
 done
