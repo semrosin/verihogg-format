@@ -282,6 +282,10 @@ def scan_project(
             else:
                 results.append(result)
 
+    return aggregate_results(results), errors
+
+
+def aggregate_results(results: list[dict]) -> dict[str, ConstructStats]:
     stats: dict[str, ConstructStats] = {}
     for result in results:
         file_path = result["file"]
@@ -293,7 +297,7 @@ def scan_project(
             if line and (occurrence.first_line == 0 or line < occurrence.first_line):
                 occurrence.first_line = line
 
-    return stats, errors
+    return stats
 
 
 def relative_path(path: str, root: Path) -> str:
