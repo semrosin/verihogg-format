@@ -97,10 +97,13 @@
       gap: .75rem;
       margin-top: .5rem;
     }
+    .entry-results.side-by-side { grid-template-columns: max-content max-content; }
     .history-metrics-note { margin: 0 0 .75rem; color: var(--muted); font-size: 1rem; }
     .report-deltas {
       max-width: 100%;
       border-collapse: collapse;
+      border-inline: 1px solid var(--line);
+      border-block-start: 1px solid var(--line);
       font-size: 1rem;
       font-variant-numeric: tabular-nums;
     }
@@ -174,5 +177,41 @@
   <main class="history-content">
     <!-- SUPPORT_HISTORY -->
   </main>
+  <script>
+    document.querySelectorAll('.entry-results').forEach((entry) => {
+      const changes = entry.querySelector('.entry-changes');
+      const table = entry.querySelector('.report-deltas');
+      const lists = entry.querySelectorAll('.support-change');
+      if (!changes || !table || !lists.length) return;
+
+      // Measure independent copies so switching columns cannot change the decision.
+      const measureChanges = changes.cloneNode(true);
+      const measureTable = table.cloneNode(true);
+      [measureChanges, measureTable].forEach((element) => {
+        element.setAttribute('aria-hidden', 'true');
+        element.inert = true;
+        Object.assign(element.style, {
+          position: 'fixed', visibility: 'hidden', inset: '0 auto auto -10000px',
+          width: 'max-content', pointerEvents: 'none',
+        });
+        entry.append(element);
+      });
+
+      const updateLayout = () => {
+        const availableWidth = entry.getBoundingClientRect().width;
+        measureChanges.style.maxWidth = `${availableWidth}px`;
+        const tableBounds = measureTable.getBoundingClientRect();
+        const tallEnough = Array.from(measureChanges.querySelectorAll('.support-change')).some((list) =>
+          list.getBoundingClientRect().height >= tableBounds.height);
+        const gap = parseFloat(getComputedStyle(entry).columnGap) || 0;
+        const fits = measureChanges.getBoundingClientRect().width + tableBounds.width + gap
+          <= availableWidth;
+        entry.classList.toggle('side-by-side', tallEnough && fits);
+      };
+      const observer = new ResizeObserver(updateLayout);
+      [entry, measureChanges, measureTable].forEach((element) => observer.observe(element));
+      updateLayout();
+    });
+  </script>
 </body>
 </html>
