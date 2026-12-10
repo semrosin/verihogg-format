@@ -3,6 +3,7 @@
 
 import argparse
 import html
+import sys
 from collections import defaultdict
 from itertools import groupby
 from pathlib import Path
@@ -11,6 +12,9 @@ from history import (
     REPORT_METRICS, archived_construct_changes, commit_distance, load_history, read_history,
     read_json, record, snapshot_path,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "unsupported-report"))
+from unsupported_report import TOKEN_PREFIX, token_lexeme
 
 
 def timeline(history):
@@ -69,7 +73,7 @@ def render_history(archive, repository, current):
         f'<p>{count} unsupported {noun} in the latest run</p>'
         '<a href="unsupported.html">View full report</a></section>'
         '<p class="history-metrics-note">Support changes describe the tested sv-tests cases. '
-        'Each warning is evaluated separately in tests that pass syntax-tree verification.</p>'
+        'Regression badges require tests that previously passed without warnings.</p>'
     )
     if any(any(run.get("report_deltas", {}).values()) for run in runs):
         latest += (
@@ -152,7 +156,11 @@ def render_changes(run):
         ("added", "newly supported", "+"),
         ("lost", "regressed", "−"),
     ):
-        names = run[key]
+        names = sorted({
+            token_lexeme(name.removeprefix(TOKEN_PREFIX)) or name
+            if name.startswith(TOKEN_PREFIX) else name
+            for name in run[key]
+        })
         if names:
             noun = "construct" if len(names) == 1 else "constructs"
             items = "".join(

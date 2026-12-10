@@ -89,15 +89,20 @@ def comparable_witnesses(snapshot, other):
 def compare(before, after):
     verified = set(before.get("verified", before["passed"])) & set(after.get("verified", after["passed"]))
 
-    def resolved(old_witnesses, new_witnesses):
+    def resolved(old_witnesses, new_witnesses, comparable_tests):
         return sorted(
             name for name, witnesses in old_witnesses.items()
-            if witnesses and name not in new_witnesses and verified.issuperset(witnesses)
+            if witnesses and name not in new_witnesses and comparable_tests.issuperset(witnesses)
         )
 
     before_witnesses = comparable_witnesses(before, after)
     after_witnesses = comparable_witnesses(after, before)
-    return resolved(before_witnesses, after_witnesses), resolved(after_witnesses, before_witnesses)
+    # Recovery on the earlier run may have hidden a later warning in the same file.
+    previously_clean = verified.intersection(before["passed"])
+    return (
+        resolved(before_witnesses, after_witnesses, verified),
+        resolved(after_witnesses, before_witnesses, previously_clean),
+    )
 
 
 def construct_changes(before, after):
