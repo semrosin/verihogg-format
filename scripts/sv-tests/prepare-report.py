@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 
-from construct_probes import measure_constructs
 from history import make_snapshot, write_json
 
 
@@ -26,7 +25,6 @@ def write_snapshot(tests, unsupported, formatter, snapshot):
         'diagnostics': hashlib.sha256(unsupported.read_bytes()).hexdigest(),
     }
     current = make_snapshot(tests, sha, subject, date, config)
-    current['construct_probes'] = measure_constructs()
     write_json(snapshot, current)
     return config
 

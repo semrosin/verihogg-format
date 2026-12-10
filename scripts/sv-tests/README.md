@@ -62,9 +62,13 @@ sorted keys.
 A repeated snapshot identity is skipped. A change of configuration starts a
 new baseline. When recording the latest run, the previous archived SHA must
 be on the tested commit's first-parent history. `backfill-history.py` builds
-an archive from collected snapshots and the commit inventory. Older
-snapshots may lack `verified`, `report_metrics`, or `construct_probes`.
-The probe results are comparable only when their suite hashes match.
+an archive from collected snapshots and the commit inventory. Support changes
+come from named construct and unsupported token diagnostics in sv-tests.
+A diagnosis is considered resolved when it disappears and each test that
+reported it passes syntax-tree verification in both runs. Other warnings in
+those tests are evaluated independently. Older snapshots may lack
+`verified`, `report_metrics`, or `unsupported_tokens`. Token changes require
+token data in both snapshots.
 
 ## Refactor parity checks
 

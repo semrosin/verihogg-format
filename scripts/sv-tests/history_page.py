@@ -7,7 +7,10 @@ from collections import defaultdict
 from itertools import groupby
 from pathlib import Path
 
-from history import REPORT_METRICS, commit_distance, load_history, read_history, read_json, record, snapshot_path
+from history import (
+    REPORT_METRICS, archived_construct_changes, commit_distance, load_history, read_history,
+    read_json, record, snapshot_path,
+)
 
 
 def timeline(history):
@@ -53,7 +56,10 @@ def group_runs(runs):
 
 
 def render_history(archive, repository, current):
-    runs = timeline(load_history(archive))
+    runs = [
+        {**run, **archived_construct_changes(archive, run)} if "baseline" in run else run
+        for run in timeline(load_history(archive))
+    ]
     repository = "https://github.com/" + html.escape(repository, quote=True)
 
     def render_commit(run):
@@ -66,6 +72,8 @@ def render_history(archive, repository, current):
         '<section class="latest-results" aria-label="Latest results">'
         f'<p>{count} unsupported {noun} in the latest run</p>'
         '<a href="unsupported.html">View full report</a></section>'
+        '<p class="history-metrics-note">Support changes describe the tested sv-tests cases. '
+        'Each warning is evaluated separately in tests that pass syntax-tree verification.</p>'
     )
     if any(any(run.get("report_deltas", {}).values()) for run in runs):
         latest += (
