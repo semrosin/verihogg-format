@@ -37,14 +37,7 @@ def commit_link(run, repository):
     return f'<a href="{repository}/commit/{sha}">{subject} <code>{sha[:8]}</code></a>'
 
 
-def render_history(archive, repository, current):
-    runs = timeline(load_history(archive))
-    repository = "https://github.com/" + html.escape(repository, quote=True)
-
-    def render_commit(run):
-        date = html.escape(run["date"][:10])
-        return f'<time datetime="{date}">{date}</time> {commit_link(run, repository)}'
-
+def group_runs(runs):
     def group_kind(run):
         if run.get("before_diagnostics"):
             return "early"
@@ -55,6 +48,17 @@ def render_history(archive, repository, current):
                 or any(run.get("report_deltas", {}).values())):
             return "unchanged"
         return "entry"
+
+    return groupby(reversed(runs), group_kind)
+
+
+def render_history(archive, repository, current):
+    runs = timeline(load_history(archive))
+    repository = "https://github.com/" + html.escape(repository, quote=True)
+
+    def render_commit(run):
+        date = html.escape(run["date"][:10])
+        return f'<time datetime="{date}">{date}</time> {commit_link(run, repository)}'
 
     count = len(current["constructs"])
     noun = "construct" if count == 1 else "constructs"
@@ -68,7 +72,7 @@ def render_history(archive, repository, current):
             '<p class="history-metrics-note">Commit deltas use comparable sv-tests runs, including historical subsets.</p>'
         )
     entries = []
-    for kind, group in groupby(reversed(runs), group_kind):
+    for kind, group in group_runs(runs):
         if kind != "entry":
             items = list(group)
             count = len(items)
