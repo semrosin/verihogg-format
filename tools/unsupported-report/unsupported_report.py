@@ -36,7 +36,9 @@ TOKEN_SYMBOLS = {
     "DoubleColon": "::",
     "Dollar": "$",
     "MinusArrow": "->",
+    "MinusDoubleArrow": "->>",
     "OrEqualsArrow": "=>",
+    "RootSystemName": "$root",
 }
 KEYWORD_SUFFIX = "Keyword"
 

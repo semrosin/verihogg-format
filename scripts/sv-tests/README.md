@@ -65,8 +65,10 @@ be on the tested commit's first-parent history. `backfill-history.py` builds
 an archive from collected snapshots and the commit inventory. Support changes
 come from named construct and unsupported token diagnostics in sv-tests.
 A diagnosis is considered resolved when it disappears and each test that
-reported it passes syntax-tree verification in both runs. Other warnings in
-those tests are evaluated independently. Older snapshots may lack
+reported it passes syntax-tree verification in both runs. A new diagnosis is
+shown as a regression only if every test reporting it previously passed
+without warnings and passes syntax-tree verification in both runs. Other new
+diagnoses are shown in the expandable diagnostics list. Older snapshots may lack
 `verified`, `report_metrics`, or `unsupported_tokens`. Token changes require
 token data in both snapshots.
 
