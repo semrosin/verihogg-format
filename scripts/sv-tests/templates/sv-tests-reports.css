@@ -28,11 +28,13 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: Aria
 .report-brand a { color: inherit; text-decoration: none; }
 .report-brand span { color: var(--blue); }
 .report-brand:has(> .report-back) {
-  display: flex;
-  align-items: center;
-  gap: .25rem;
+  position: relative;
 }
 .report-brand .report-back {
+  position: absolute;
+  inset-inline-start: calc((100% - 100vw) / 2 + 1rem);
+  top: 50%;
+  transform: translateY(-50%);
   display: grid;
   flex: none;
   place-items: center start;
@@ -43,10 +45,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: Aria
 }
 .report-back::before {
   content: "";
-  width: clamp(1.25rem, 2vw, 1.5rem);
+  width: 1.125rem;
   aspect-ratio: 1;
   border: solid currentColor;
-  border-width: 0 0 3px 3px;
+  border-width: 0 0 4px 4px;
   transform: rotate(45deg);
 }
 .report-brand .report-back:hover { color: var(--ink); }
