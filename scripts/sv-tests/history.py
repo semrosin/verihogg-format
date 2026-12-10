@@ -28,9 +28,14 @@ REPORT_METRICS = {
     "warning_occurrences": "Warning occurrences",
 }
 
+CST_VERIFIED = re.compile(
+    r"^[ \t]*(?:<pre>)?CST verification passed(?:</pre>)?[ \t]*$", re.MULTILINE
+)
+
 
 def make_snapshot(tests, sha, subject, date, config):
     constructs = defaultdict(set)
+    unsupported_tokens = defaultdict(set)
     passed = set()
     verified = set()
     statuses = Counter()
@@ -42,16 +47,24 @@ def make_snapshot(tests, sha, subject, date, config):
             category, _, name = key.partition(":")
             if category == "construct":
                 constructs[name].add(test.logpath)
-        if test.status in {"passed", "warning"} and test.logfile is not None and not test.unparsed:
-            # The runner verifies the syntax tree even when other warnings remain.
-            verified.add(test.logpath)
-            if test.status == "passed":
-                passed.add(test.logpath)
+            elif category == "token":
+                unsupported_tokens[name].add(test.logpath)
+        if (test.status not in {"passed", "warning"} or test.logfile is None or test.unparsed
+                or (test.status == "warning") != bool(test.keys)):
+            continue
+        if not CST_VERIFIED.search(test.logfile.read_text(encoding="utf-8", errors="replace")):
+            continue
+        verified.add(test.logpath)
+        if test.status == "passed":
+            passed.add(test.logpath)
 
     return {
         "sha": sha, "subject": subject, "date": date,
         "config": config, "config_id": config_id(config),
         "constructs": {name: sorted(witnesses) for name, witnesses in constructs.items()},
+        "unsupported_tokens": {
+            name: sorted(witnesses) for name, witnesses in unsupported_tokens.items()
+        },
         "passed": sorted(passed), "verified": sorted(verified),
         "report_metrics": {
             "passed": statuses["passed"],
@@ -62,27 +75,41 @@ def make_snapshot(tests, sha, subject, date, config):
     }
 
 
+def comparable_witnesses(snapshot, other):
+    # A missing field in an older snapshot represents missing evidence.
+    if "unsupported_tokens" not in snapshot or "unsupported_tokens" not in other:
+        return snapshot["constructs"]
+    return {
+        **snapshot["constructs"],
+        **{f"unsupported token kind {name}": tests
+           for name, tests in snapshot["unsupported_tokens"].items()},
+    }
+
+
 def compare(before, after):
-    def resolved(old, new, checked):
-        verified = set(checked)
+    verified = set(before.get("verified", before["passed"])) & set(after.get("verified", after["passed"]))
+
+    def resolved(old_witnesses, new_witnesses):
         return sorted(
-            name for name, witnesses in old["constructs"].items()
-            if name not in new["constructs"] and verified.issuperset(witnesses)
+            name for name, witnesses in old_witnesses.items()
+            if witnesses and name not in new_witnesses and verified.issuperset(witnesses)
         )
 
-    added = set(resolved(before, after, after.get("verified", after["passed"])))
-    lost = set(resolved(after, before, before["passed"]))
-    old_probes = before.get("construct_probes")
-    new_probes = after.get("construct_probes")
-    if old_probes and new_probes and old_probes["suite"] == new_probes["suite"]:
-        old_results = old_probes["results"]
-        new_results = new_probes["results"]
-        for name in old_results.keys() & new_results.keys():
-            if new_results[name] and not old_results[name]:
-                added.add(name)
-            if old_results[name] and not new_results[name]:
-                lost.add(name)
-    return sorted(added), sorted(lost)
+    before_witnesses = comparable_witnesses(before, after)
+    after_witnesses = comparable_witnesses(after, before)
+    return resolved(before_witnesses, after_witnesses), resolved(after_witnesses, before_witnesses)
+
+
+def construct_changes(before, after):
+    added, lost = compare(before, after)
+    before_constructs = set(comparable_witnesses(before, after))
+    after_constructs = set(comparable_witnesses(after, before))
+    return {
+        "added": added,
+        "lost": lost,
+        "diagnostics_removed": sorted(before_constructs - after_constructs - set(added)),
+        "diagnostics_added": sorted(after_constructs - before_constructs - set(lost)),
+    }
 
 
 def snapshot_path(archive, run):
@@ -106,27 +133,32 @@ def read_history(archive):
     return load_history(archive)["runs"]
 
 
+def archived_construct_changes(archive, run):
+    if not run["baseline"] and run["base_sha"]:
+        before_path = snapshot_path(archive, {**run, "sha": run["base_sha"]})
+        after_path = snapshot_path(archive, run)
+        if before_path.is_file() and after_path.is_file():
+            return construct_changes(read_json(before_path), read_json(after_path))
+    return {key: [] for key in ("added", "lost", "diagnostics_removed", "diagnostics_added")}
+
+
 def run_entry(current, previous, distance):
     comparable = previous is not None and previous["config_id"] == current["config_id"]
-    added, lost = compare(previous, current) if comparable else ([], [])
     entry = {
         **{key: current[key] for key in ("sha", "date", "subject", "config_id")},
         "base_sha": previous["sha"] if previous else None,
-        "commit_count": distance, "baseline": not comparable, "added": added, "lost": lost,
+        "commit_count": distance, "baseline": not comparable, "added": [], "lost": [],
     }
     if "repository" in current:
         entry["repository"] = current["repository"]
     if comparable:
+        entry.update(construct_changes(previous, current))
         if "report_metrics" in current and "report_metrics" in previous:
             entry["report_deltas"] = {
                 name: current["report_metrics"][name] - previous["report_metrics"][name]
                 for name in REPORT_METRICS
                 if name in current["report_metrics"] and name in previous["report_metrics"]
             }
-        before = set(previous["constructs"])
-        after = set(current["constructs"])
-        entry["diagnostics_removed"] = sorted(before - after - set(added))
-        entry["diagnostics_added"] = sorted(after - before - set(lost))
     return entry
 
 
