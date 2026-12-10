@@ -28,18 +28,21 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: Aria
 .report-brand a { color: inherit; text-decoration: none; }
 .report-brand span { color: var(--blue); }
 .report-brand:has(> .report-back) {
+  --report-back-offset: calc((100% - 100vw) / 2 + 1rem);
+  --report-back-size: 44px;
   position: relative;
+  padding-inline-start: max(0px, calc(var(--report-back-offset) + var(--report-back-size) + .5rem));
 }
 .report-brand .report-back {
   position: absolute;
-  inset-inline-start: calc((100% - 100vw) / 2 + 1rem);
+  inset-inline-start: var(--report-back-offset);
   top: 50%;
   transform: translateY(-50%);
   display: grid;
   flex: none;
   place-items: center start;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--report-back-size);
+  min-height: var(--report-back-size);
   padding-inline-start: .375rem;
   color: #87898e;
 }
