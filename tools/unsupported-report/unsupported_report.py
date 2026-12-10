@@ -196,9 +196,7 @@ def type_label(label: str) -> str:
         return "invalid annotation"
     if category == "incompatible":
         return "incompatible conditional branches"
-    if category == "construct":
-        return "unsupported construct"
-    return "other"
+    return "unsupported construct"
 
 
 def token_lexeme(kind: str) -> str | None:
