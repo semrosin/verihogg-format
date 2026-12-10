@@ -314,6 +314,22 @@ def build_index(projects_dir: Path, output: Path, *, site: bool) -> list[Project
     return pages
 
 
+def insert_project_navigation(page: str) -> str | None:
+    before, start, after = page.partition(CONSTRUCT_NAV)
+    links, end, rest = after.partition("</nav>")
+    if page.count(CONSTRUCT_NAV) != 1 or not end:
+        return None
+    return before + start + links + PROJECT_LINK + end + rest
+
+
+def split_after_test_statistics(page: str) -> tuple[str, str] | None:
+    before, start, stats = page.partition('aria-label="Test statistics">')
+    summary, end, after = stats.partition("</section>")
+    if not start or not end:
+        return None
+    return before + start + summary + end, after
+
+
 def assemble_site(site: Path, artifacts: Path) -> None:
     if not artifacts.is_dir():
         die(f"Missing project artifact directory: {artifacts}")
@@ -321,12 +337,10 @@ def assemble_site(site: Path, artifacts: Path) -> None:
     pages = {}
     for name in ("unsupported.html", "constructs.html"):
         path = site / name
-        page = path.read_text(encoding="utf-8")
-        before, start, after = page.partition(CONSTRUCT_NAV)
-        links, end, rest = after.partition("</nav>")
-        if page.count(CONSTRUCT_NAV) != 1 or not end:
+        page = insert_project_navigation(path.read_text(encoding="utf-8"))
+        if page is None:
             die(f"Expected one construct navigation block in {path}")
-        pages[path] = before + start + links + PROJECT_LINK + end + rest
+        pages[path] = page
 
     index = site / "projects" / "index.html"
     details = index.parent / "details"
@@ -335,14 +349,12 @@ def assemble_site(site: Path, artifacts: Path) -> None:
         shutil.copyfile(page, details / page.name)
 
     full_report = site / "unsupported.html"
-    report = pages[full_report]
-    stats_start = 'aria-label="Test statistics">'
-    before, start, stats = report.partition(stats_start)
-    summary, end, after = stats.partition("</section>")
-    if not start or not end:
+    report_parts = split_after_test_statistics(pages[full_report])
+    if report_parts is None:
         die(f"Expected a test statistics section in {full_report}")
+    before, after = report_parts
     project_pages = build_index(details, index, site=True)
-    pages[full_report] = before + start + summary + end + "\n" + scanned_projects(
+    pages[full_report] = before + "\n" + scanned_projects(
         project_pages, full_report, "h2"
     ) + after
 
