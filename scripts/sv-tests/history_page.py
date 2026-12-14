@@ -74,10 +74,7 @@ def render_history(archive, repository, current):
     noun = "construct" if count == 1 else "constructs"
     latest = (
         '<section class="latest-results" aria-label="Latest results">'
-        f'<p>{count} unsupported {noun} in the latest run</p>'
-        '<a href="unsupported.html">View full report</a></section>'
-        '<p class="history-metrics-note">Support changes describe the tested sv-tests cases. '
-        'Regression badges require tests that previously passed without warnings.</p>'
+        f'<p>{count} unsupported {noun}</p></section>'
     )
     if any(any(run.get("report_deltas", {}).values()) for run in runs):
         latest += (
@@ -154,17 +151,21 @@ def render_metrics(archive, run):
     )
 
 
+def display_names(names):
+    return sorted({
+        token_lexeme(name.removeprefix(TOKEN_PREFIX)) or name
+        if name.startswith(TOKEN_PREFIX) else name
+        for name in names
+    })
+
+
 def render_changes(run):
     lines = []
     for key, label, marker in (
         ("added", "newly supported", "+"),
         ("lost", "regressed", "−"),
     ):
-        names = sorted({
-            token_lexeme(name.removeprefix(TOKEN_PREFIX)) or name
-            if name.startswith(TOKEN_PREFIX) else name
-            for name in run[key]
-        })
+        names = display_names(run[key])
         if names:
             noun = "construct" if len(names) == 1 else "constructs"
             items = "".join(
@@ -177,7 +178,7 @@ def render_changes(run):
         ("diagnostics_removed", "{} no longer observed"),
         ("diagnostics_added", "new {}"),
     ):
-        names = run.get(key)
+        names = display_names(run.get(key, []))
         if names:
             title = label.format("diagnostic" if len(names) == 1 else "diagnostics")
             items = "".join(f"<li>{html.escape(name)}</li>" for name in names)
