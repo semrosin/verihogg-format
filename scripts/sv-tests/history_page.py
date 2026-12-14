@@ -70,12 +70,9 @@ def render_history(archive, repository, current):
     noun = "construct" if count == 1 else "constructs"
     latest = (
         '<section class="latest-results" aria-label="Latest results">'
-        f'<p>{count} unsupported {noun}</p></section>'
+        f'<p>{count} unsupported {noun}</p>'
+        '<a href="unsupported.html">View full report</a></section>'
     )
-    if any(any(run.get("report_deltas", {}).values()) for run in runs):
-        latest += (
-            '<p class="history-metrics-note">Commit deltas use comparable sv-tests runs, including historical subsets.</p>'
-        )
     entries = []
     for kind, group in groupby(reversed(runs), group_kind):
         if kind != "entry":
